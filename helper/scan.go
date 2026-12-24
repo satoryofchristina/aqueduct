@@ -161,10 +161,16 @@ func scan(root string) (*scanReport, error) {
 
 // isBookFolder tells a real EPUB kept as a folder from an ordinary folder whose
 // name happens to end in ".epub". Every EPUB must contain this one file. Only
-// its presence is checked; it is not opened.
+// its presence is checked; it is not opened. Shortcuts do not count, because
+// they could point to a book somewhere else.
 func isBookFolder(path string) bool {
-	info, err := os.Lstat(filepath.Join(path, "META-INF", "container.xml"))
-	return err == nil && !info.IsDir()
+	folder := filepath.Join(path, "META-INF")
+	info, err := os.Lstat(folder)
+	if err != nil || !info.IsDir() || isLink(info) {
+		return false
+	}
+	info, err = os.Lstat(filepath.Join(folder, "container.xml"))
+	return err == nil && !info.IsDir() && !isLink(info)
 }
 
 func relative(root, path string) string {
