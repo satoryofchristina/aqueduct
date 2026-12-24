@@ -28,7 +28,7 @@ A small folder makes a good first try.
 | Count books by format, and add up their size | Open, move, rename or delete a book |
 | Point out empty files, cloud-only files, and names that could cause trouble on Windows | Follow shortcuts out of the chosen folder |
 | Say so when part of a folder could not be read | Connect to the internet |
-| Create and remove one small test file, only after asking | Find or download books, or remove copy protection |
+| Create and remove one empty test folder, only after asking | Find or download books, or remove copy protection |
 
 The program on the computer has no networking code. What it reports, including book file names, does go to Claude as part of the conversation.
 

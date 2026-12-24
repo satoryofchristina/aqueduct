@@ -21,7 +21,7 @@ This version only looks. It cannot sort, move, copy, rename or delete a book. If
    - whether the count is complete; if `complete` is false, say so first
    - each item under `needs_attention`, in one plain sentence with one example
    - that nothing was changed
-6. If the drive is not read-only, offer to test whether files can be written there. Explain that it creates one small file and removes that same file. Call `test_drive_write` only after they say yes.
+6. If the drive is not read-only, offer to test whether files can be written there. Explain that it creates one empty folder, removes it, and cannot delete a file. If `test_folder_removed` is false, tell them the name of the empty folder left behind. Call `test_drive_write` only after they say yes.
 
 ## Rules
 

@@ -1,10 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 type driveReport struct {
@@ -35,41 +35,32 @@ func inspectDrive(folder string) (*driveReport, error) {
 type writeReport struct {
 	Folder    string `json:"folder"`
 	CanWrite  bool   `json:"can_write"`
-	CleanedUp bool   `json:"test_file_removed"`
+	CleanedUp bool   `json:"test_folder_removed"`
 	Problem   string `json:"problem,omitempty"`
 }
 
-// testWrite only ever removes the file it has just created itself.
-// os.CreateTemp refuses to reuse a name that already exists.
+// testWrite creates an empty folder and removes it again.
+//
+// It never deletes a file. syscall.Rmdir is used instead of os.Remove because
+// it refuses anything that is not an empty folder. If another program swaps
+// something else into place at the wrong moment, that thing is left alone.
 func testWrite(folder string) *writeReport {
-	report := &writeReport{Folder: folder, CleanedUp: true}
-	file, err := os.CreateTemp(folder, ".aqueduct-write-test-*")
+	report := &writeReport{Folder: folder}
+	probe, err := os.MkdirTemp(folder, ".aqueduct-write-test-*")
 	if err != nil {
+		report.CleanedUp = true
 		report.Problem = err.Error()
 		return report
 	}
-	want := []byte("Aqueduct write test. Safe to delete.\n")
-	_, err = file.Write(want)
-	if err == nil {
-		err = file.Sync()
-	}
-	var got []byte
-	if err == nil {
-		if _, err = file.Seek(0, io.SeekStart); err == nil {
-			got, err = io.ReadAll(file)
-		}
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if removeErr := os.Remove(file.Name()); removeErr != nil {
-		report.CleanedUp = false
-		report.Problem = "the test file could not be removed: " + removeErr.Error()
-	}
-	if err != nil {
-		report.Problem = err.Error()
-		return report
-	}
-	report.CanWrite = bytes.Equal(got, want)
+	report.CanWrite = true
+	removeProbe(probe, report)
 	return report
+}
+
+func removeProbe(probe string, report *writeReport) {
+	if err := syscall.Rmdir(probe); err != nil {
+		report.Problem = "the test folder " + filepath.Base(probe) + " could not be removed: " + err.Error()
+		return
+	}
+	report.CleanedUp = true
 }
