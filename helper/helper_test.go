@@ -23,7 +23,9 @@ func write(t *testing.T, root, name, text string) {
 	}
 }
 
-// snapshot records every name, size, date and byte under a folder.
+// snapshot records every name, size, date and byte under a folder. It asks for
+// each item directly, because Windows can report out-of-date folder times in a
+// folder listing.
 func snapshot(t *testing.T, root string) string {
 	t.Helper()
 	var out strings.Builder
@@ -31,7 +33,7 @@ func snapshot(t *testing.T, root string) string {
 		if err != nil {
 			return err
 		}
-		info, err := entry.Info()
+		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}
@@ -70,19 +72,8 @@ func differences(before, after string) string {
 	return out.String()
 }
 
-// Two snapshots with nothing in between must match. Otherwise a difference
-// after a scan would say nothing about the scan.
-func TestSnapshotIsSteady(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "Philosophy/Deep/One.epub", "12345")
-	write(t, root, "Empty.mobi", "")
-	if changes := differences(snapshot(t, root), snapshot(t, root)); changes != "" {
-		t.Fatalf("the snapshot itself is not steady:\n%s", changes)
-	}
-}
-
-func TestScanCountsBooksAndChangesNothing(t *testing.T) {
-	root := t.TempDir()
+func awkwardLibrary(t *testing.T, root string) {
+	t.Helper()
 	write(t, root, "Philosophy/One & Two.epub", "12345")
 	write(t, root, "Philosophy/Deep/Three.PDF", "123")
 	write(t, root, "Philosophy/._One & Two.epub", "mac twin")
@@ -93,6 +84,21 @@ func TestScanCountsBooksAndChangesNothing(t *testing.T) {
 	write(t, root, "Apple Book.epub/META-INF/container.xml", "<x/>")
 	write(t, root, "Calibre/metadata.db", "db")
 	write(t, root, "$RECYCLE.BIN/deleted.epub", "gone")
+}
+
+// Two snapshots with nothing in between must match. Otherwise a difference
+// after a scan would say nothing about the scan.
+func TestSnapshotIsSteady(t *testing.T) {
+	root := t.TempDir()
+	awkwardLibrary(t, root)
+	if changes := differences(snapshot(t, root), snapshot(t, root)); changes != "" {
+		t.Fatalf("the snapshot itself is not steady:\n%s", changes)
+	}
+}
+
+func TestScanCountsBooksAndChangesNothing(t *testing.T) {
+	root := t.TempDir()
+	awkwardLibrary(t, root)
 
 	before := snapshot(t, root)
 	report, err := scan(root)
