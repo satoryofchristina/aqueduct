@@ -231,6 +231,51 @@ func TestFolderNamedLikeABookDoesNotHideBooks(t *testing.T) {
 	}
 }
 
+// A shortcut must not make an ordinary folder pass as a book and hide what is
+// inside it, whether the shortcut is the marker file or the folder holding it.
+func TestShortcutsDoNotMakeAFolderABook(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "container.xml", "<x/>")
+	for name, prepare := range map[string]func(folder string) error{
+		"folder shortcut": func(folder string) error {
+			return os.Symlink(outside, filepath.Join(folder, "META-INF"))
+		},
+		"file shortcut": func(folder string) error {
+			if err := os.Mkdir(filepath.Join(folder, "META-INF"), 0o755); err != nil {
+				return err
+			}
+			return os.Symlink(filepath.Join(outside, "container.xml"), filepath.Join(folder, "META-INF", "container.xml"))
+		},
+		"broken shortcut": func(folder string) error {
+			if err := os.Mkdir(filepath.Join(folder, "META-INF"), 0o755); err != nil {
+				return err
+			}
+			return os.Symlink(filepath.Join(outside, "missing.xml"), filepath.Join(folder, "META-INF", "container.xml"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "Collection.epub/One.pdf", "x")
+			write(t, root, "Collection.epub/Two.pdf", "x")
+			if err := prepare(filepath.Join(root, "Collection.epub")); err != nil {
+				t.Skip("this computer does not allow links to be created:", err)
+			}
+			report, err := scan(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Books != 2 || report.ByFormat["epub"] != 0 {
+				t.Errorf("the shortcut hid books: %+v", report)
+			}
+			for _, key := range []string{"links_not_followed", "named_like_a_book"} {
+				if f := report.NeedsAttention[key]; f == nil || f.Count != 1 {
+					t.Errorf("%s = %+v, want one", key, f)
+				}
+			}
+		})
+	}
+}
+
 func TestChoosingABookFolderDirectly(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Chosen.epub")
 	write(t, root, "META-INF/container.xml", "<x/>")
