@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
@@ -56,9 +57,10 @@ func scan(root string) (*scanReport, error) {
 	unreadable := &finding{Meaning: "Could not be read, so anything inside is missing from these counts."}
 	empty := &finding{Meaning: "The file is empty, which usually means a failed download."}
 	longPath := &finding{Meaning: "The full path is too long for some Windows programs."}
-	badName := &finding{Meaning: "The name uses characters or endings that Windows does not allow."}
+	badName := &finding{Meaning: "The file or folder name uses characters or endings that Windows does not allow."}
 	links := &finding{Meaning: "Shortcuts to somewhere else. They were not followed."}
 	folderBooks := &finding{Meaning: "Books that Apple Books saved as a folder instead of a single file. Each is counted as one book, without its size."}
+	notBooks := &finding{Meaning: "Folders named like a book that are not laid out as one. The files inside were counted separately."}
 	calibre := &finding{Meaning: "Folders managed by the Calibre app. Moving files inside them outside Calibre would break its catalogue."}
 
 	report := &scanReport{Folder: root, ByFormat: map[string]int{}, ChangedNothing: true}
@@ -72,19 +74,26 @@ func scan(root string) (*scanReport, error) {
 		}
 		name := entry.Name()
 		if entry.IsDir() {
-			if path == root {
-				return nil
-			}
-			if systemFolders[strings.ToLower(name)] {
+			if path != root && systemFolders[strings.ToLower(name)] {
 				return fs.SkipDir
+			}
+			shown := relative(root, path)
+			isDriveRoot := filepath.Dir(path) == path
+			if !isDriveRoot && !allowedOnWindows(name) {
+				badName.add(shown)
 			}
 			if strings.EqualFold(filepath.Ext(name), ".epub") {
-				report.Books++
-				report.ByFormat["epub"]++
-				folderBooks.add(relative(root, path))
-				return fs.SkipDir
+				if isBookFolder(path) {
+					report.Books++
+					report.ByFormat["epub"]++
+					folderBooks.add(shown)
+					return fs.SkipDir
+				}
+				notBooks.add(shown)
 			}
-			report.Folders++
+			if path != root {
+				report.Folders++
+			}
 			return nil
 		}
 		if isSystemFile(name) {
@@ -140,6 +149,7 @@ func scan(root string) (*scanReport, error) {
 		"cloud_only": cloudOnly, "unreadable": unreadable, "empty": empty,
 		"long_path": longPath, "name_not_allowed_on_windows": badName, "links_not_followed": links,
 		"apple_books_folders": folderBooks, "calibre_library": calibre,
+		"named_like_a_book": notBooks,
 	} {
 		if value.Count > 0 {
 			report.NeedsAttention[key] = value
@@ -147,6 +157,14 @@ func scan(root string) (*scanReport, error) {
 	}
 	report.Complete = unreadable.Count == 0
 	return report, nil
+}
+
+// isBookFolder tells a real EPUB kept as a folder from an ordinary folder whose
+// name happens to end in ".epub". Every EPUB must contain this one file. Only
+// its presence is checked; it is not opened.
+func isBookFolder(path string) bool {
+	info, err := os.Lstat(filepath.Join(path, "META-INF", "container.xml"))
+	return err == nil && !info.IsDir()
 }
 
 func relative(root, path string) string {
@@ -189,8 +207,12 @@ func allowedOnWindows(name string) bool {
 	case "CON", "PRN", "AUX", "NUL":
 		return false
 	}
-	if len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '1' && base[3] <= '9' {
-		return false
+	// Windows treats the small raised digits the same as ordinary ones.
+	for _, port := range []string{"COM", "LPT"} {
+		digit, found := strings.CutPrefix(base, port)
+		if found && len([]rune(digit)) == 1 && strings.Contains("123456789¹²³", digit) {
+			return false
+		}
 	}
 	return true
 }

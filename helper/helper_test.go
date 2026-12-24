@@ -195,6 +195,7 @@ func TestExamplesAreLimitedButCountsAreNot(t *testing.T) {
 func TestNamesAllowedOnWindows(t *testing.T) {
 	for name, want := range map[string]bool{
 		"Plain.epub": true, "Été.pdf": true, "Console.epub": true, "COM10.pdf": true,
+		"COM¹.epub": false, "LPT².pdf": false, "com³": false, "COM0.pdf": true, "COM.pdf": true,
 		"What?.epub": false, "A: B.epub": false, "con.epub": false, "LPT1.pdf": false,
 		"Trailing.": false, "Trailing ": false, "Tab\t.epub": false,
 	} {
@@ -214,6 +215,52 @@ func TestDriveFacts(t *testing.T) {
 	}
 }
 
+func TestFolderNamedLikeABookDoesNotHideBooks(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "Collection.epub/One.pdf", "x")
+	write(t, root, "Collection.epub/Two.pdf", "x")
+	report, err := scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Books != 2 || report.ByFormat["pdf"] != 2 || report.Folders != 1 {
+		t.Errorf("books were hidden: %+v", report)
+	}
+	if f := report.NeedsAttention["named_like_a_book"]; f == nil || f.Count != 1 {
+		t.Errorf("the odd folder name was not reported: %+v", f)
+	}
+}
+
+func TestChoosingABookFolderDirectly(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Chosen.epub")
+	write(t, root, "META-INF/container.xml", "<x/>")
+	write(t, root, "chapter.html", "x")
+	report, err := scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Books != 1 || report.OtherFiles != 0 || report.NeedsAttention["apple_books_folders"] == nil {
+		t.Errorf("a book chosen directly was miscounted: %+v", report)
+	}
+}
+
+func TestFolderNamesAreCheckedForWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not let these folders be created")
+	}
+	root := t.TempDir()
+	write(t, root, "AUX/One.epub", "x")
+	write(t, root, "AUX/Two.epub", "x")
+	write(t, root, "Fine/What?/Three.epub", "x")
+	report, err := scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := report.NeedsAttention["name_not_allowed_on_windows"]; f == nil || f.Count != 2 {
+		t.Errorf("folder names = %+v, want each bad folder once", f)
+	}
+}
+
 func TestWriteTestLeavesNothingBehind(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "Book.epub", "x")
@@ -227,6 +274,24 @@ func TestWriteTestLeavesNothingBehind(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Name() != "Book.epub" {
 		t.Errorf("left behind: %v", entries)
+	}
+}
+
+// Whatever takes the place of the test folder must survive the clean-up.
+func TestWriteTestCleanupNeverRemovesSomeoneElsesWork(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "file", "precious")
+	write(t, root, "folder/book.epub", "precious")
+	before := snapshot(t, root)
+	for _, name := range []string{"file", "folder"} {
+		report := &writeReport{}
+		removeProbe(filepath.Join(root, name), report)
+		if report.CleanedUp || report.Problem == "" {
+			t.Errorf("%s: the failed clean-up was not reported: %+v", name, report)
+		}
+	}
+	if changes := differences(before, snapshot(t, root)); changes != "" {
+		t.Fatalf("clean-up removed something:\n%s", changes)
 	}
 }
 

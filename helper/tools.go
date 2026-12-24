@@ -69,7 +69,7 @@ func tools() []tool {
 		{
 			Name:        "test_drive_write",
 			Title:       "Test writing to a drive",
-			Description: "Creates one small test file in the folder, reads it back, then removes that same test file. Ask the user before calling this.",
+			Description: "Creates one empty test folder inside the folder, then removes it. It cannot delete a file. Ask the user before calling this.",
 			InputSchema: folder,
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 			run: func(raw json.RawMessage) (any, error) {
