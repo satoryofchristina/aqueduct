@@ -51,6 +51,36 @@ func snapshot(t *testing.T, root string) string {
 	return out.String()
 }
 
+// differences lists the snapshot lines that are not the same.
+func differences(before, after string) string {
+	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")
+	var out strings.Builder
+	for i := range max(len(a), len(b)) {
+		var x, y string
+		if i < len(a) {
+			x = a[i]
+		}
+		if i < len(b) {
+			y = b[i]
+		}
+		if x != y {
+			fmt.Fprintf(&out, "before: %s\nafter:  %s\n", x, y)
+		}
+	}
+	return out.String()
+}
+
+// Two snapshots with nothing in between must match. Otherwise a difference
+// after a scan would say nothing about the scan.
+func TestSnapshotIsSteady(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "Philosophy/Deep/One.epub", "12345")
+	write(t, root, "Empty.mobi", "")
+	if changes := differences(snapshot(t, root), snapshot(t, root)); changes != "" {
+		t.Fatalf("the snapshot itself is not steady:\n%s", changes)
+	}
+}
+
 func TestScanCountsBooksAndChangesNothing(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "Philosophy/One & Two.epub", "12345")
@@ -69,8 +99,8 @@ func TestScanCountsBooksAndChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after := snapshot(t, root); after != before {
-		t.Fatal("the scan changed something in the folder")
+	if changes := differences(before, snapshot(t, root)); changes != "" {
+		t.Fatalf("the scan changed something in the folder:\n%s", changes)
 	}
 
 	if report.Books != 5 {
