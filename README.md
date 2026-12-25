@@ -1,58 +1,106 @@
 # Aqueduct
 
-Aqueduct helps people put years of files in order without learning to code. The first tool, **Aqueduct Library**, is for a folder or hard drive full of ebooks. Claude does the talking, and a small program on the computer does the careful work.
+**A clearer way through your books.**
 
-> **Early version.** Today it only looks through a book folder and reports what is there. It cannot sort, move, rename or delete a book. It has not yet been tested by people outside the project.
+A hard drive full of books is a lovely problem. Finding your way through it should be easier.
 
-## What is needed
+Aqueduct Library helps you take stock of your ebooks without learning to code. You choose a folder. Claude guides you through a few questions. A small helper on your computer looks around and reports what it finds.
 
-- **A paid Claude plan** (Pro, Max, Team or Enterprise). The free plan will not work, because this tool runs in the Code tab of the Claude desktop app.
-- **A Mac or a Windows computer** with the [Claude desktop app](https://claude.com/download).
+No terminal. No extra software to install. No afternoon spent inventing a filing system before you can begin.
 
-Nothing else has to be installed.
+> **Development preview.** The first release is under review. Today Aqueduct takes inventory; sorting, copying, renaming, and undo come later. Try this preview only with a small folder of made-up files.
 
-## How to start
+## First, a little reconnaissance
 
-1. In Claude, open **Customize**, then **Plugins**.
-2. Choose **Add**, then **Add marketplace**.
-3. Paste `https://github.com/satoryofchristina/aqueduct`, then add **Aqueduct Library**.
-4. In the Claude desktop app, open the **Code** tab and start a new session that runs on the computer.
-5. Type `/aqueduct-library:start`. Claude asks which folder to look at and takes it from there.
+Perhaps your books live in three folders called “Books,” a fourth called “Books New,” and a drive you have been meaning to sort.
 
-A small folder makes a good first try.
+Start with one small folder. Aqueduct can help you answer:
 
-## What it does and does not do
+- How many ebook files are here, and in which formats?
+- What do the recorded file sizes add up to?
+- Are any files empty or stored only in the cloud?
+- Are there names or long paths that may cause trouble on Windows?
+- Was any part of the folder unavailable to the scan?
 
-| It does | It does not |
-| --- | --- |
-| Count books by format, and add up their size | Open, move, rename or delete a book |
-| Point out empty files, cloud-only files, and names that could cause trouble on Windows | Follow shortcuts out of the chosen folder |
-| Say so when part of a folder could not be read | Connect to the internet |
-| Create and remove one empty test folder, only after asking | Find or download books, or remove copy protection |
+The inventory uses names, sizes, and dates. It does not read the pages of your books. A file's extension is a clue about its format, not proof that the book opens correctly.
 
-The program on the computer has no networking code. What it reports, including book file names, does go to Claude as part of the conversation.
+If something cannot be counted, the report should say so. A partial answer should look like a partial answer.
 
-## What comes next
+## Bring your books. We'll bring the guide.
 
-1. **Look** at a folder and report. *This version.*
-2. **Sort one test folder**: suggest a folder tree, show the plan, copy only after approval, and undo on request.
-3. **Sort a whole library.**
-4. **Match the library with Notion**, using a template with linked books, authors and subjects.
+You need:
 
-## For contributors
+- A **paid Claude plan** for the desktop app's Code tab.
+- A **Mac or Windows computer** with the [Claude desktop app](https://claude.com/download).
 
-The rules for people and coding agents are in [AGENTS.md](AGENTS.md). With [Go](https://go.dev/dl/) installed:
+The plugin includes its helper for both systems. You do not need to install Go or set up a programming environment.
 
-```bash
-go test ./...
+1. In Claude, open **Plugins** in the sidebar, or **Customize → Plugins** if your sidebar shows Customize.
+2. Choose **Add → Add marketplace**.
+3. Paste `https://github.com/satoryofchristina/aqueduct`.
+4. Add **Aqueduct Library**.
+5. In the desktop app's **Code** tab, start a new session and choose your computer under **Local**.
+6. Type **`/aqueduct-library:start`**.
+
+Claude will ask which folder to look at.
+
+> These steps describe the intended first-release flow. Installing the plugin through Claude Desktop on Mac and Windows still needs hands-on testing.
+
+## Who does what?
+
+```text
+You choose the folder
+        ↓
+Claude guides the conversation
+        ↓
+The Aqueduct helper reads the folder's inventory
+        ↓
+Claude explains the report
 ```
 
-```bash
+The helper runs on your computer and has no networking code. Its report goes back to Claude, including examples of file and folder names. Choose a folder whose names you are comfortable including in the conversation.
+
+A separate check can test whether a new folder can be created on the drive. It asks first, then creates and removes an empty test folder. It does not test writing a book, and taking inventory does not need it.
+
+## One stretch at a time
+
+1. **Look around.** Understand a folder and see what needs attention.
+2. **Try one test folder.** Review a proposed structure, then copy only after approval, with a way to undo.
+3. **Organize a whole library.** Expand once the small trial works.
+4. **Add an optional Notion reading room.** Link books, authors, and subjects through a template.
+
+Only the first stretch is in this version. The rest is the route ahead.
+
+## Why “Aqueduct”?
+
+Roman aqueducts made something valuable easier to carry from one place to another.
+
+Aqueduct borrows that ambition for your digital library: give a growing collection a useful structure, and make the next step easier to find.
+
+## Building with us
+
+Aqueduct is open source. Its first responsibility is to the person's files.
+
+The architecture keeps four jobs distinct:
+
+- **The helper** performs the offline file work.
+- **The Claude plugin** explains the choices and guides the person.
+- **The packaging tool** puts the right helper inside the plugin.
+- **The tests** check the promises on Mac and Windows.
+
+Contributor rules live in [AGENTS.md](AGENTS.md). Every change starts with an issue and gets its own branch and focused pull request. One agent builds; the other reviews. The project owner decides every merge.
+
+For contributors with the project's Go toolchain, run the checks in [AGENTS.md](AGENTS.md):
+
+```sh
+gofmt -l .
+go vet ./...
+go test ./...
 go run ./tools/pack
 ```
 
-The first command runs the tests. The second rebuilds the program that the plugin ships.
+These commands check the code and rebuild the bundled helper. They are for development; people using Aqueduct do not need them.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE).
