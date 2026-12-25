@@ -1,0 +1,52 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test on ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac, runner: macos-latest }
+          - { name: Windows, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  package:
+    name: Packaged helper matches the source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Code is formatted
+        run: test -z "$(gofmt -l .)"
+      - name: Helper has no networking code
+        run: |
+          for system in darwin windows; do
+            if GOOS=$system go list -deps ./helper | grep -xE 'net|net/.*'; then
+              echo "The helper must stay offline." && exit 1
+            fi
+          done
+      - run: go run ./tools/pack -check
