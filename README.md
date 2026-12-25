@@ -6,15 +6,17 @@ A hard drive full of books is a lovely problem. Finding your way through it shou
 
 Aqueduct Library helps you take stock of your ebooks without learning to code. You choose a folder. Claude guides you through a few questions. A small helper on your computer looks around and reports what it finds.
 
-No terminal. No extra software to install. No afternoon spent inventing a filing system before you can begin.
+No terminal. Nothing to install beyond the Claude desktop app. No afternoon spent inventing a filing system before you can begin.
 
-> **Development preview.** The first release is under review. Today Aqueduct takes inventory; sorting, copying, renaming, and undo come later. Try this preview only with a small folder of made-up files.
+> **Development preview.** The first release is under review. Today Aqueduct takes inventory; sorting, copying, renaming, and undo come later. To try it, make a copy of one small folder of books and use only that copy.
+
+**Your books stay yours.** Aqueduct never deletes a person's books. This version does not open, move, copy or rename them, and it does not follow shortcuts out of the chosen folder. It does not find or download books, or remove copy protection.
 
 ## First, a little reconnaissance
 
 Perhaps your books live in three folders called “Books,” a fourth called “Books New,” and a drive you have been meaning to sort.
 
-Start with one small folder. Aqueduct can help you answer:
+Start with a copy of one small folder of books. Keep the originals where they are. Aqueduct can help you answer:
 
 - How many ebook files are here, and in which formats?
 - What do the recorded file sizes add up to?
@@ -26,7 +28,7 @@ The inventory uses names, sizes, and dates. It does not read the pages of your b
 
 If something cannot be counted, the report should say so. A partial answer should look like a partial answer.
 
-## Bring your books. We'll bring the guide.
+## Start with a copy. We'll bring the guide.
 
 You need:
 
@@ -39,10 +41,10 @@ The plugin includes its helper for both systems. You do not need to install Go o
 2. Choose **Add → Add marketplace**.
 3. Paste `https://github.com/satoryofchristina/aqueduct`.
 4. Add **Aqueduct Library**.
-5. In the desktop app's **Code** tab, start a new session and choose your computer under **Local**.
+5. In the desktop app's **Code** tab, start a new session and choose your computer under **Local**. Then open the folder menu beside it, choose **Open folder…**, and select your **copied book folder**.
 6. Type **`/aqueduct-library:start`**.
 
-Claude will ask which folder to look at.
+Claude will ask which folder to look at. Point it to that same copy.
 
 > These steps describe the intended first-release flow. Installing the plugin through Claude Desktop on Mac and Windows still needs hands-on testing.
 
