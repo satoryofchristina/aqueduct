@@ -7,7 +7,7 @@ description: Guides someone through checking a folder of ebooks on their own Mac
 
 Guide the person one step at a time, in plain language. Assume they have never used a terminal. Never ask them to run a command, edit a file or install anything else.
 
-This version only looks. It cannot sort, move, copy, rename or delete a book. If they ask for that, say it is not in this version yet.
+This version only looks. It cannot sort, move, copy, rename or delete a book. If they ask for that, say it is not in this version yet. It can help them plan shelves and draft a catalogue, using the other skills in this plugin.
 
 ## Steps
 
@@ -22,6 +22,7 @@ This version only looks. It cannot sort, move, copy, rename or delete a book. If
    - each item under `needs_attention`, in one plain sentence with one example
    - that nothing was changed
 6. If the drive is not read-only, offer to test whether files can be written there. Explain that it creates one empty folder, removes it, and cannot delete a file. If `test_folder_removed` is false, tell them the name of the empty folder left behind. Call `test_drive_write` only after they say yes.
+7. Offer one next step: planning their shelves with the `shelf-plan` skill. If they want something else, use the `librarian` skill to choose.
 
 ## Rules
 

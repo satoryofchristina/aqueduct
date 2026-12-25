@@ -1,0 +1,24 @@
+---
+name: reading-guide
+description: Makes a reading guide from books the person already has, with an order and a reason for each choice. Use when someone asks what to read next, wants a reading list, course or collection on a theme, or wants to find the books that speak to a question.
+---
+
+# Make a reading guide
+
+A good guide turns a shelf into a path. Build it from what the person already owns.
+
+## Steps
+
+1. Ask for the question behind the theme, how much time they have, and what they have read.
+2. Search their catalogue or Notion library. If there is none, ask for a list of titles.
+3. Choose three to seven books. Fewer, well chosen, beats a long list.
+4. For each one, say why it is here, what to read it for, and where it sits in the order.
+5. Point out where two books disagree. That is often the best place to start.
+6. Name the gap: what the collection does not cover. Suggest a kind of book or a title to look for, but not where to download it.
+7. Offer to save the guide as a document or as a Notion page.
+
+## Rules
+
+- Include only books found in their collection. Keep anything else under "Not on the shelves".
+- Say what each choice is based on: the catalogue entry, the person's notes, or your general knowledge. Do not imply you have read their copy.
+- Do not copy out long passages.
