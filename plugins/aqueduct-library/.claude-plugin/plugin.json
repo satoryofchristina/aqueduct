@@ -2,7 +2,7 @@
   "name": "aqueduct-library",
   "displayName": "Aqueduct Library",
   "version": "0.1.0",
-  "description": "Looks through a folder of ebooks on this computer and reports what is there. This version never moves, renames or deletes a book.",
+  "description": "Turns Claude into a librarian for your own books. Looks through a folder of ebooks, then helps plan shelves, catalogue books and connect them. This version never moves, renames or deletes a book.",
   "author": {
     "name": "Aqueduct contributors"
   },
