@@ -2,13 +2,13 @@
 
 **Turn your personal library into a place you can find your way around.**
 
-Aqueduct is being built to turn folders of books and documents into a navigable library, using Claude and Notion. It starts with the folders you already have, on your computer or synced from the cloud.
+Aqueduct is being built to turn a personal library into a navigable ecosystem, using Claude and Notion. It starts with the folders you already have, on your computer or synced from the cloud.
 
 The plan is a clear folder tree, where every book has one home, connected to a context graph: a map of how your books, authors, subjects and notes relate, and why. Today, the first tool takes inventory of an ebook folder. The larger library is the work ahead.
 
 No terminal. Nothing to install beyond the Claude desktop app. No afternoon spent inventing a filing system before you can begin.
 
-> **Development preview.** The first release is under review. Today Aqueduct takes inventory; sorting, copying, renaming, and undo come later. To try it, make a copy of one small folder of books and use only that copy.
+> **Development preview.** The first tool is ready to try, but has not yet been tested by hand in the Claude desktop app. Today Aqueduct takes inventory; sorting, copying, renaming, and undo come later. To try it, make a copy of one small folder of books and use only that copy.
 
 **Your books stay yours.** Aqueduct never deletes a person's books. This version does not open, move, copy or rename them, and it does not follow shortcuts out of the chosen folder. It does not find or download books, or remove copy protection.
 
