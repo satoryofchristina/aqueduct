@@ -1,0 +1,14 @@
+{
+  "name": "aqueduct",
+  "description": "Guided tools for putting existing work in order, starting with a library of ebooks.",
+  "owner": {
+    "name": "Aqueduct contributors"
+  },
+  "plugins": [
+    {
+      "name": "aqueduct-library",
+      "source": "./plugins/aqueduct-library",
+      "description": "Looks through a folder of ebooks on this computer and reports what is there."
+    }
+  ]
+}

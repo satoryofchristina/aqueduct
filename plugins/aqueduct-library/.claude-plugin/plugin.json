@@ -1,0 +1,14 @@
+{
+  "name": "aqueduct-library",
+  "displayName": "Aqueduct Library",
+  "version": "0.1.0",
+  "description": "Looks through a folder of ebooks on this computer and reports what is there. This version never moves, renames or deletes a book.",
+  "author": {
+    "name": "Aqueduct contributors"
+  },
+  "homepage": "https://github.com/satoryofchristina/aqueduct",
+  "repository": "https://github.com/satoryofchristina/aqueduct",
+  "license": "MIT",
+  "keywords": ["books", "ebooks", "library", "organize", "folders"],
+  "mcpServers": "./servers/aqueduct-helper.mcpb"
+}
