@@ -1,6 +1,7 @@
 ---
 name: catalogue
 description: Makes one honest catalogue record for each book, with title, author, year and a label showing how sure each match is. Use when someone wants to catalogue or list their books, sort out messy file names, or decide whether two files are the same book.
+disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow
 ---
 
 # Catalogue the books
@@ -32,11 +33,11 @@ Trust sources in this order:
 
 ## Steps
 
-1. Agree on a small batch of up to 25 books. If no Aqueduct tool can list or read them, work from the file names the person pastes. Do not search their computer with shell commands or other file tools.
+1. Agree on a small batch of up to 25 books. If no Aqueduct tool can list or read them, work from the file names the person pastes.
 2. Draft the records as a table.
 3. List what needs a look, with the reason and what would settle it.
 4. Ask for corrections, then apply the same correction to similar records.
-5. Offer to give the table as a spreadsheet file, or to continue with `connect`.
+5. Leave the finished table in the conversation, where they can copy it, and offer to continue with `connect`.
 
 ## Rules
 
@@ -44,3 +45,11 @@ Trust sources in this order:
 - Ask before looking anything up online, and say that titles or ISBNs would be sent.
 - When two records may be the same book, show both and ask. Do not merge them yourself.
 - Finish with counts: confirmed, check this, unknown.
+
+## Stay inside Aqueduct
+
+- Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
+- A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
+- Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
+- Keep drafts in the conversation. Do not create or save files on their computer.
+- Ordinary file and command tools are switched off while this skill is in use. That lasts for one reply only. In every later reply about their library, use this skill again before any other tool.

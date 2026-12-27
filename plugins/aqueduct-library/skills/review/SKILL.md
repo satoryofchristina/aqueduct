@@ -1,6 +1,7 @@
 ---
 name: review
 description: Checks an existing library for loose ends, such as unlinked books, likely duplicates, overlapping subjects and missing details, and proposes fixes. Use for regular upkeep, when a library has become messy, or when someone asks what in their catalogue needs attention.
+disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow
 ---
 
 # Look after the library
@@ -21,10 +22,10 @@ A library drifts. This is the regular check that keeps it useful. Look first, th
 
 ## Steps
 
-1. Ask what to review: the Notion library, the shelf plan or a catalogue they share.
+1. Ask what to review: the Notion library, a shelf plan or a catalogue they paste.
 2. Take up to 40 entries. Say how many there are in total and how many you checked.
 3. Report in three lists: fine as it is, suggested fixes, needs the person's decision.
-4. Make the approved fixes only, then read them back.
+4. Make only the fixes they approve, and only in a connected Notion library. Then read them back. For a shelf plan or a pasted catalogue, show the corrected version in the conversation and say that nothing on the computer has changed.
 5. Suggest when to look again.
 
 ## Rules
@@ -33,3 +34,11 @@ A library drifts. This is the regular check that keeps it useful. Look first, th
 - An empty field can be the right answer. Do not fill it to make the numbers look better.
 - Listing a problem is not fixing it. Report the two separately.
 - If something could not be read, say so. Do not count it as fine.
+
+## Stay inside Aqueduct
+
+- Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
+- A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
+- Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
+- Keep drafts in the conversation. Do not create or save files on their computer.
+- Ordinary file and command tools are switched off while this skill is in use. That lasts for one reply only. In every later reply about their library, use this skill again before any other tool.

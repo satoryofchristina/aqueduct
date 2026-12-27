@@ -1,6 +1,7 @@
 ---
 name: shelf-plan
 description: Designs a clear folder tree for someone's books and documents and writes it up as a plan to approve. Use when they want to organize, sort or restructure their folders, decide what shelves they need, or tidy a library spread over a computer, drives and cloud folders. Plans only; it does not move files.
+disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow
 ---
 
 # Plan the shelves
@@ -43,4 +44,12 @@ Mark every count you estimated as an estimate. Ask what feels wrong before askin
 
 ## After approval
 
-Suggest trying the plan on a copy of one small folder of 25 to 50 books. If an Aqueduct tool can carry out a plan, use it. If not, say that copying is not in this version yet and offer to keep the plan as a document. Never move files another way, and never suggest asking Claude to do it without Aqueduct.
+Suggest trying the plan on a copy of one small folder of 25 to 50 books. If an Aqueduct tool can carry out a plan, use it. If not, say that copying is not in this version yet and leave the plan in the conversation, where they can copy it.
+
+## Stay inside Aqueduct
+
+- Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
+- A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
+- Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
+- Keep drafts in the conversation. Do not create or save files on their computer.
+- Ordinary file and command tools are switched off while this skill is in use. That lasts for one reply only. In every later reply about their library, use this skill again before any other tool.
