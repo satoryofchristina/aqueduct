@@ -1,10 +1,10 @@
 # Aqueduct
 
-**A clearer way through your books.**
+**Turn your personal library into a place you can find your way around.**
 
-A hard drive full of books is a lovely problem. Finding your way through it should be easier.
+Aqueduct is being built to turn folders of books and documents into a navigable library, using Claude and Notion. It starts with the folders you already have, on your computer or synced from the cloud.
 
-Aqueduct Library helps you take stock of your ebooks without learning to code. You choose a folder. Claude guides you through a few questions. A small helper on your computer looks around and reports what it finds.
+The plan is a clear folder tree, where every book has one home, connected to a context graph: a map of how your books, authors, subjects and notes relate, and why. Today, the first tool takes inventory of an ebook folder. The larger library is the work ahead.
 
 No terminal. Nothing to install beyond the Claude desktop app. No afternoon spent inventing a filing system before you can begin.
 
@@ -25,6 +25,8 @@ Start with a copy of one small folder of books. Keep the originals where they ar
 - Was any part of the folder unavailable to the scan?
 
 The inventory uses names, sizes, and dates. It does not read the pages of your books. A file's extension is a clue about its format, not proof that the book opens correctly.
+
+Cloud folders can be checked today only when they are synced to your computer. Direct connections to cloud storage are later work.
 
 If something cannot be counted, the report should say so. A partial answer should look like a partial answer.
 
@@ -64,12 +66,24 @@ The helper runs on your computer and has no networking code. Its report goes bac
 
 A separate check can test whether a new folder can be created on the drive. It asks first, then creates and removes an empty test folder. It does not test writing a book, and taking inventory does not need it.
 
+## Coming: Claude becomes your librarian
+
+Aqueduct's librarian skills are being drafted. They will help Claude plan shelves, catalogue books, connect ideas, look after the library and make reading guides from what you own. They are coming work, not part of this preview.
+
+Claude suggests. You decide.
+
+## Notion is the first reading room
+
+Notion is part of Aqueduct's planned library: a place to browse books, authors, subjects and notes together. Your own folders remain the foundation, and the folder tree should still be useful without Notion.
+
+Aqueduct also leaves room for other products to connect. Calibre, Obsidian, Readwise and Kindle highlights are early candidates, not built integrations.
+
 ## One stretch at a time
 
 1. **Look around.** Understand a folder and see what needs attention.
 2. **Try one test folder.** Review a proposed structure, then copy only after approval, with a way to undo.
-3. **Organize a whole library.** Expand once the small trial works.
-4. **Add an optional Notion reading room.** Link books, authors, and subjects through a template.
+3. **Organize a whole library.** Expand once the small trial works, keeping one home for each book.
+4. **Connect the library.** Build the context graph and a Notion reading room for books, authors, subjects and notes.
 
 Only the first stretch is in this version. The rest is the route ahead.
 
