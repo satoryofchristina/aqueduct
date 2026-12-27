@@ -2,6 +2,14 @@
 name: connect
 description: Builds a context graph from a library by linking books to authors, subjects, notes and each other, with a reason for every link, and saves it to Notion when approved. Use when someone wants to connect their books, set up or fill a Notion library, tag by subject, or see how ideas in their collection relate.
 disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow
+hooks:
+  PreToolUse:
+    - matcher: "Bash|PowerShell|Monitor|REPL|Read|Write|Edit|NotebookEdit|Glob|Grep|LSP|Agent|Workflow"
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Aqueduct is in use in this conversation, so the ordinary file and command tools are switched off. Say that this version cannot do it. For other work, the person can start a new conversation."}}'
 ---
 
 # Connect the library
@@ -53,4 +61,5 @@ Shelves say where a book lives. Connections say what it belongs with. Together t
 - A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
 - Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
 - Keep drafts in the conversation. Do not create or save files on their computer.
-- Ordinary file and command tools are switched off while this skill is in use. That lasts for one reply only. In every later reply about their library, use this skill again before any other tool.
+- Ordinary file and command tools are switched off from the moment this skill is used until this conversation is closed. If the person wants other work done with those tools, suggest a new conversation.
+- If they come back to a conversation that was closed, use this skill again before any other tool.
