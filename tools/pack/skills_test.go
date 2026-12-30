@@ -26,8 +26,23 @@ var blockedTools = []string{
 // skill could run with its own file tools, so the lock asks the person first.
 var allowedTools = []string{
 	"Skill", "ToolSearch", "AskUserQuestion", "ExitPlanMode", "WebSearch",
-	"WebFetch", "mcp__.*(aqueduct|[Nn]otion).*",
+	"WebFetch", helperTools, notionTools,
 }
+
+// Connected tools are allowed by their exact names. Any product can use the
+// word "notion" or "aqueduct" in a tool's name, so the word proves nothing.
+const helperTools = "mcp__plugin_aqueduct-library_aqueduct-helper__" +
+	"(check_computer|check_drive|scan_folder|test_drive_write)"
+
+// Claude calls the Notion connection "Notion", "claude_ai_Notion" or a long ID,
+// depending on where it runs. Notion's tools for deleting are left out.
+const notionTools = "mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__" +
+	"notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view))"
+
+// The skills a person may open by typing a name while the lock is on. Another
+// skill could run with its own file tools, and typing its name skips the
+// question that the lock asks when Claude opens a skill.
+const ownSkills = "aqueduct-library:(start|librarian|shelf-plan|catalogue|connect|review)"
 
 const limitsHeading = "\n## What this version leaves out\n"
 const boundaryHeading = "\n## Stay inside Aqueduct\n"
@@ -39,10 +54,14 @@ var lockPattern = regexp.MustCompile("^" +
 	regexp.QuoteMeta("  PreToolUse:\n    - matcher: '^(?!("+strings.Join(allowedTools, "|")+")$)'\n") +
 	lockAnswer("deny") +
 	regexp.QuoteMeta("    - matcher: \"Skill\"\n") +
-	lockAnswer("ask") + "$")
+	lockAnswer("ask") +
+	regexp.QuoteMeta("  UserPromptExpansion:\n    - matcher: '^(?!"+ownSkills+"$)'\n"+lockCommand+
+		`            echo '{"decision": "block", "reason": "`) + `[A-Za-z ,.-]+"}'` + "\n$")
+
+const lockCommand = "      hooks:\n        - type: command\n          onFailure: block\n          command: >-\n"
 
 func lockAnswer(decision string) string {
-	return regexp.QuoteMeta("      hooks:\n        - type: command\n          onFailure: block\n          command: >-\n"+
+	return regexp.QuoteMeta(lockCommand+
 		`            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "`+
 		decision+`", "permissionDecisionReason": "`) + `[A-Za-z ,.-]+"}}'` + "\n"
 }
@@ -142,6 +161,10 @@ func TestAWeakenedSkillIsCaught(t *testing.T) {
 		{"other skills run without asking", `"permissionDecision": "ask"`, `"permissionDecision": "allow"`},
 		{"the lock opens if it fails", "          onFailure: block\n", ""},
 		{"the lock lets a file tool through", "(Skill|", "(Skill|Write|"},
+		{"a word in a tool's name opens the lock", helperTools, "mcp__.*aqueduct.*"},
+		{"typing a skill's name is not checked", "  UserPromptExpansion:", "  UserPromptSubmit:"},
+		{"typing a skill's name is allowed", `"decision": "block"`, `"decision": "approve"`},
+		{"typing any skill's name is allowed", "'^(?!" + ownSkills, "'^(?!.*"},
 		{"the lock is not a command", "- type: command", "- type: prompt"},
 		{"the lock is gone", "\nhooks:\n", "\nnotes:\n"},
 		{"a tool is left on for the first reply", " EnterWorktree", ""},
@@ -161,23 +184,44 @@ func TestTheLockAllowsOnlyWhatAqueductNeeds(t *testing.T) {
 	allowed := regexp.MustCompile("^(" + strings.Join(allowedTools, "|") + ")$")
 	for _, tool := range append([]string{
 		"CronCreate", "SendUserFile", "TaskCreate", "SkillWriter", "mcp__filesystem__write_file",
+		"mcp__filesystem__write_notion_export", "mcp__filesystem__aqueduct_archive",
+		"mcp__filesystem__notion-update-page", "mcp__aqueduct__write_file",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__delete_file",
+		"mcp__notion_files__notion-search", "mcp__Notion__notion-delete-pages",
 	}, blockedTools...) {
 		if allowed.MatchString(tool) {
 			t.Errorf("the lock lets %s through", tool)
 		}
 	}
 	for _, tool := range []string{
-		"mcp__plugin_aqueduct-library_aqueduct__scan_folder", "mcp__Notion__notion-search",
-		"mcp__0a1b__notion-update-page", "AskUserQuestion", "WebSearch",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__check_computer",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__check_drive",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__scan_folder",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__test_drive_write",
+		"mcp__Notion__notion-search", "mcp__claude_ai_Notion__notion-create-pages",
+		"mcp__0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f__notion-update-page",
+		"mcp__notion__notion-query-data-sources", "AskUserQuestion", "WebSearch",
 	} {
 		if !allowed.MatchString(tool) {
 			t.Errorf("the lock refuses %s", tool)
 		}
 	}
+	own := regexp.MustCompile("^" + ownSkills + "$")
+	for name := range readSkills(t) {
+		if !own.MatchString("aqueduct-library:" + name) {
+			t.Errorf("the lock does not let the person open %s", name)
+		}
+	}
+	for _, name := range []string{"start", "other:start", "aqueduct-library:other", "other:aqueduct-library:start"} {
+		if own.MatchString(name) {
+			t.Errorf("the lock lets the person open %s", name)
+		}
+	}
 }
 
-// checkLock runs both parts of the lock the way Claude would on this computer
-// and makes sure the answers are a clear no and a question to the person.
+// checkLock runs each part of the lock the way Claude would on this computer
+// and makes sure the answers are no to a tool, a question to the person before
+// Claude opens a skill, and no to a skill whose name the person types.
 func checkLock(t *testing.T, lock string) {
 	t.Helper()
 	var commands []string
@@ -186,7 +230,7 @@ func checkLock(t *testing.T, lock string) {
 			commands = append(commands, line)
 		}
 	}
-	want := []string{"deny", "ask"}
+	want := []string{"deny", "ask", "block"}
 	if len(commands) != len(want) {
 		t.Fatalf("the lock has %d commands, not %d", len(commands), len(want))
 	}
@@ -207,7 +251,9 @@ func checkLock(t *testing.T, lock string) {
 				continue
 			}
 			var answer struct {
-				Output struct {
+				Decision string `json:"decision"`
+				Reason   string `json:"reason"`
+				Output   struct {
 					Event    string `json:"hookEventName"`
 					Decision string `json:"permissionDecision"`
 					Reason   string `json:"permissionDecisionReason"`
@@ -215,6 +261,12 @@ func checkLock(t *testing.T, lock string) {
 			}
 			if err := json.Unmarshal(out, &answer); err != nil {
 				t.Errorf("%s: the lock gave an answer Claude cannot read: %q", shell[0], out)
+				continue
+			}
+			if want[i] == "block" {
+				if answer.Decision != "block" || answer.Reason == "" {
+					t.Errorf("%s: the lock should answer block: %s", shell[0], out)
+				}
 				continue
 			}
 			if answer.Output.Event != "PreToolUse" || answer.Output.Decision != want[i] || answer.Output.Reason == "" {

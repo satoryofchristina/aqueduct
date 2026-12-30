@@ -4,7 +4,7 @@ description: Makes one honest catalogue record for each book, with title, author
 disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow SendMessage EnterWorktree ExitWorktree
 hooks:
   PreToolUse:
-    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__.*(aqueduct|[Nn]otion).*)$)'
+    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view)))$)'
       hooks:
         - type: command
           onFailure: block
@@ -16,6 +16,13 @@ hooks:
           onFailure: block
           command: >-
             echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct is in use. Say yes only if this skill name starts with aqueduct-library. Other skills may be able to change your files."}}'
+  UserPromptExpansion:
+    - matcher: '^(?!aqueduct-library:(start|librarian|shelf-plan|catalogue|connect|review)$)'
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"decision": "block", "reason": "Aqueduct is in use in this conversation, so only its own skills can be opened here. To use another skill, start a new conversation."}'
 ---
 
 # Catalogue the books
