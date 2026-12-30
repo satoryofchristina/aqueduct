@@ -150,7 +150,7 @@ Calibre, Obsidian, Readwise and Kindle highlights are the first candidates. None
 | Part | State |
 | --- | --- |
 | Looking at a folder and reporting what is there | Built. Automatic tests pass on Mac and Windows. Not yet installed by anyone through the Claude desktop app |
-| The librarian skills: shelves, catalogue, connections, review, reading guides | Drafted and tried on sample requests. Not yet used on a real library |
+| The librarian skills: shelves, catalogue, connections, review | Drafted and tried on sample requests. Not yet used on a real library |
 | Copying files into a new folder tree, with checks and undo | Planned |
 | Reading titles and authors from inside the files | Planned |
 | A ready-made Notion library | Planned |

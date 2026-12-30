@@ -68,7 +68,7 @@ A separate check can test whether a new folder can be created on the drive. It a
 
 ## Coming: Claude becomes your librarian
 
-Aqueduct's librarian skills are being drafted. They will help Claude plan shelves, catalogue books, connect ideas, look after the library and make reading guides from what you own. They are coming work, not part of this preview.
+Aqueduct's librarian skills are being drafted. They will help Claude plan shelves, catalogue books, connect ideas and look after the library. They are coming work, not part of this preview.
 
 Claude suggests. You decide.
 
