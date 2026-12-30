@@ -1,15 +1,21 @@
 ---
 name: shelf-plan
 description: Designs a clear folder tree for someone's books and documents and writes it up as a plan to approve. Use when they want to organize, sort or restructure their folders, decide what shelves they need, or tidy a library spread over a computer, drives and cloud folders. Plans only; it does not move files.
-disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow
+disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow SendMessage EnterWorktree ExitWorktree
 hooks:
   PreToolUse:
-    - matcher: "Bash|PowerShell|Monitor|REPL|Read|Write|Edit|NotebookEdit|Glob|Grep|LSP|Agent|Workflow"
+    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__.*(aqueduct|[Nn]otion).*)$)'
       hooks:
         - type: command
           onFailure: block
           command: >-
-            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Aqueduct is in use in this conversation, so the ordinary file and command tools are switched off. Say that this version cannot do it. For other work, the person can start a new conversation."}}'
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Aqueduct is in use in this conversation, so only Aqueduct, Notion, web search and questions to the person are switched on. Say that this version cannot do it. For other work, the person can start a new conversation."}}'
+    - matcher: "Skill"
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct is in use. Say yes only if this skill name starts with aqueduct-library. Other skills may be able to change your files."}}'
 ---
 
 # Plan the shelves
@@ -54,11 +60,20 @@ Mark every count you estimated as an estimate. Ask what feels wrong before askin
 
 Suggest trying the plan on a copy of one small folder of 25 to 50 books. If an Aqueduct tool can carry out a plan, use it. If not, say that copying is not in this version yet and leave the plan in the conversation, where they can copy it.
 
+## What this version leaves out
+
+This version does not read inside books, so two things are not in it. That holds for the whole conversation, even if the person asks again, has just approved something else, or pastes passages from the books.
+
+- **Reading guides.** Do not make a guide, a schedule or a reading order, and do not pick what to read first. Say that this is not in this version. Then list the books they have on the subject, with the reason each one is connected to it, in no particular order.
+- **Comparing what books argue.** You may say that two books might differ, marked as your suggestion. Do not go further, even with passages they paste. Say that comparing them is not in this version.
+
+Do not offer either one, or something that stands in for it.
+
 ## Stay inside Aqueduct
 
 - Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
 - A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
 - Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
 - Keep drafts in the conversation. Do not create or save files on their computer.
-- Ordinary file and command tools are switched off from the moment this skill is used until this conversation is closed. If the person wants other work done with those tools, suggest a new conversation.
+- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
 - If they come back to a conversation that was closed, use this skill again before any other tool.
