@@ -8,7 +8,7 @@
     {
       "name": "aqueduct-library",
       "source": "./plugins/aqueduct-library",
-      "description": "Looks through a folder of ebooks on this computer and reports what is there."
+      "description": "Turns Claude into a librarian for your own books: looks through a folder, then helps plan shelves, catalogue books and connect them."
     }
   ]
 }
