@@ -127,6 +127,28 @@ func TestALateWriteToTheReplacedFileIsKept(t *testing.T) {
 	}
 }
 
+// freeze copies a library in the middle of a save. The lock is left out, because
+// Windows does not let anyone read it while it is in use.
+func freeze(from, to string) error {
+	return filepath.WalkDir(from, func(at string, entry os.DirEntry, err error) error {
+		if err != nil || entry.Name() == "in-use.lock" {
+			return err
+		}
+		inside, err := filepath.Rel(from, at)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(filepath.Join(to, inside), 0o755)
+		}
+		data, err := os.ReadFile(at)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(to, inside), data, 0o644)
+	})
+}
+
 // The folder is copied at each step, as if the power had failed there.
 func TestNothingIsLostWhereverASaveStops(t *testing.T) {
 	bothKindsOfDrive(t, func(t *testing.T) {
@@ -142,7 +164,7 @@ func TestNothingIsLostWhereverASaveStops(t *testing.T) {
 					return nil
 				}
 				done = true
-				return os.CopyFS(frozen, os.DirFS(root))
+				return freeze(root, frozen)
 			})
 			s.ask("save_catalogue", approval(root, preview))
 			if !done {
