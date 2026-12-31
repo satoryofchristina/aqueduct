@@ -90,7 +90,7 @@ Two questions are easy to mix up, so Aqueduct keeps them apart:
 | --- | --- | --- |
 | **Look** | Reads and reports. Changes nothing | Taking stock of a folder |
 | **Suggest** | Shows a plan or a draft | Shelves, records, connections, reviews |
-| **Act after a yes** | Makes the change the person saw and approved | Copying files, writing to Notion |
+| **Act after a yes** | Makes the change the person saw and approved | Saving the catalogue. Later, copying files and writing to Notion |
 | **Act alone** | Makes changes without asking | Not part of Aqueduct |
 
 A part may not act on files until it has been tested on both Mac and Windows. Working well does not move it up a level. Only the person can do that.
@@ -118,9 +118,9 @@ Once a library exists in several places, something has to win when they disagree
 | Subjects and connections | The context graph |
 | Notes and thoughts | Wherever the person wrote them. Aqueduct never writes over them |
 
-Book files stay in the person's folders. Only the records about them go to Notion.
+Book files stay in the person's folders. Only the records about them may be copied to Notion.
 
-**A choice still open:** where the catalogue and graph are kept. The proposal is a plain, open file inside the person's own library, with Notion showing a copy. That way no single product holds the only version. It also has a cost: edits made in Notion have to find their way back, and that needs careful design before anyone builds it.
+**Where the catalogue and graph are kept:** in a plain, open file inside the person's own library, described in [the catalogue file](docs/catalogue-format.md). Notion may show a copy later, and the file wins if they disagree. That way no single product holds the only version. It also has a cost: edits made in Notion would have to find their way back, and that needs careful design before anyone builds it.
 
 ## Local folders and cloud folders
 
@@ -154,7 +154,7 @@ Calibre, Obsidian, Readwise and Kindle highlights are the first candidates. None
 | Copying files into a new folder tree, with checks and undo | Planned |
 | Reading titles and authors from inside the files | Planned |
 | A ready-made Notion library | Planned |
-| An open file holding the catalogue and graph | Proposed |
+| An open file holding the catalogue and graph | Built. Tried only with made-up books. Not yet used on a real library or in the Claude desktop app |
 | Direct cloud connections, and products besides Notion | Later |
 
 "Built" means the tests pass. "Working" is a word we save for something a person has used on their own computer.
