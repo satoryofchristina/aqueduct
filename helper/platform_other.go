@@ -3,7 +3,10 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
+	"os"
 	"syscall"
 )
 
@@ -25,3 +28,20 @@ func driveFacts(folder string) (*driveReport, error) {
 func isCloudOnly(fs.FileInfo) bool { return false }
 
 func isLink(info fs.FileInfo) bool { return info.Mode()&fs.ModeSymlink != 0 }
+
+// lockHistory lets one helper save at a time. The system releases the lock by
+// itself if the program stops, so a crash never leaves a catalogue locked.
+func lockHistory(root *os.Root) (release func(), err error) {
+	folder, err := root.Open(historyFolder)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		folder.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errBusy
+		}
+		return nil, fmt.Errorf("this drive cannot guard the catalogue against two saves at once, so nothing was saved: %w", err)
+	}
+	return func() { folder.Close() }, nil
+}

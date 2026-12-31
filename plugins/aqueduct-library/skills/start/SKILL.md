@@ -4,7 +4,7 @@ description: Guides someone through checking a folder of ebooks on their own Mac
 disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow SendMessage EnterWorktree ExitWorktree
 hooks:
   PreToolUse:
-    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view)))$)'
+    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write|open_catalogue|list_books|preview_catalogue|save_catalogue)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+))$)'
       hooks:
         - type: command
           onFailure: block
@@ -16,6 +16,12 @@ hooks:
           onFailure: block
           command: >-
             echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct is in use. Say yes only if this skill name starts with aqueduct-library. Other skills may be able to change your files."}}'
+    - matcher: '^mcp__plugin_aqueduct-library_aqueduct-helper__save_catalogue$'
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct wants to save your catalogue file. Say yes only if you have just seen the changes and the file they go to."}}'
   UserPromptExpansion:
     - matcher: '^(?!aqueduct-library:(start|librarian|shelf-plan|catalogue|connect|review)$)'
       hooks:
@@ -29,7 +35,7 @@ hooks:
 
 Guide the person one step at a time, in plain language. Assume they have never used a terminal. Never ask them to run a command, edit a file or install anything else.
 
-This version only looks. It cannot sort, move, copy, rename or delete a book. If they ask for that, say it is not in this version yet. It can help them plan shelves and draft a catalogue, using the other skills in this plugin.
+This version cannot sort, move, copy, rename or delete a book. If they ask for that, say it is not in this version yet. It can look at a folder, help them plan shelves, and keep a catalogue in a file they own, using the other skills in this plugin.
 
 ## Steps
 
@@ -66,6 +72,7 @@ Do not offer either one, or something that stands in for it.
 - Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
 - A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
 - Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
-- Keep drafts in the conversation. Do not create or save files on their computer.
-- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
+- Keep drafts in the conversation. The only file you may save on their computer is the catalogue, and only with `save_catalogue`, after they have seen the exact changes and said yes.
+- Notion is for reading only in this version. Do not offer to save there.
+- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, reading in Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
 - If they come back to a conversation that was closed, use this skill again before any other tool.

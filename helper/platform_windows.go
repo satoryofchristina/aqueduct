@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
+	"os"
+	"path"
 	"syscall"
 	"unsafe"
 )
@@ -13,6 +17,11 @@ const (
 	attrRecallOnAccess = 0x00400000
 	cloudOnlyMask      = attrOffline | attrRecallOnOpen | attrRecallOnAccess
 	volumeBufferLength = 261
+
+	lockNowOrFail      = 0x1 // LOCKFILE_FAIL_IMMEDIATELY
+	lockExclusive      = 0x2 // LOCKFILE_EXCLUSIVE_LOCK
+	errorLockViolation = syscall.Errno(33)
+	errorIOPending     = syscall.Errno(997)
 )
 
 var (
@@ -20,6 +29,7 @@ var (
 	getDiskFreeSpaceEx   = kernel32.NewProc("GetDiskFreeSpaceExW")
 	getVolumePathName    = kernel32.NewProc("GetVolumePathNameW")
 	getVolumeInformation = kernel32.NewProc("GetVolumeInformationW")
+	lockFileEx           = kernel32.NewProc("LockFileEx")
 )
 
 func driveFacts(folder string) (*driveReport, error) {
@@ -74,4 +84,28 @@ func isLink(info fs.FileInfo) bool {
 	}
 	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
 	return ok && !info.IsDir() && data.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
+}
+
+// lockHistory lets one helper save at a time. Windows cannot lock a folder, so
+// a small empty file is used and stays there. The system releases the lock by
+// itself if the program stops, so a crash never leaves a catalogue locked.
+func lockHistory(root *os.Root) (release func(), err error) {
+	at := path.Join(historyFolder, "in-use.lock")
+	if info, err := root.Lstat(at); err == nil && !isOrdinary(info) {
+		return nil, fmt.Errorf("%s is a shortcut or a folder, so nothing was saved", at)
+	}
+	guard, err := root.OpenFile(at, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	var overlapped syscall.Overlapped
+	ok, _, callErr := lockFileEx.Call(guard.Fd(), lockExclusive|lockNowOrFail, 0, 1, 0, uintptr(unsafe.Pointer(&overlapped)))
+	if ok == 0 {
+		guard.Close()
+		if errors.Is(callErr, errorLockViolation) || errors.Is(callErr, errorIOPending) {
+			return nil, errBusy
+		}
+		return nil, fmt.Errorf("this drive cannot guard the catalogue against two saves at once, so nothing was saved: %w", callErr)
+	}
+	return func() { guard.Close() }, nil
 }
