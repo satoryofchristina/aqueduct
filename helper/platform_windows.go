@@ -86,6 +86,10 @@ func isLink(info fs.FileInfo) bool {
 	return ok && !info.IsDir() && data.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
 }
 
+// flushesFolders says whether this system can make a new file name permanent on
+// request. Windows offers that for the contents of a file only.
+const flushesFolders = false
+
 // lockHistory lets one helper save at a time. Windows cannot lock a folder, so
 // a small empty file is used and stays there. The system releases the lock by
 // itself if the program stops, so a crash never leaves a catalogue locked.

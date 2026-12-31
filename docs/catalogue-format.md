@@ -73,13 +73,16 @@ A suggestion never replaces something the reader decided. The helper enforces th
 ## How a change is saved
 
 1. Claude proposes. The helper works out the exact changes and gives them a one-time code. Nothing is saved.
-2. The reader sees the file, the revision and every change, and says yes or no. The one exception is going back to an earlier revision that differs in very many places. That is shown as one line with the number of changes.
+2. The reader sees the file, the revision and every change, and says yes or no. A long list comes in parts, and the code only comes with the last part. If the catalogue in the folder cannot be read, it cannot be compared, so going back shows everything in the version that would return.
 3. The helper checks that the catalogue is still the one it compared with. If it has changed, nothing is saved.
-4. The earlier version is stored in the history.
-5. The new version is written under a working name, read back and checked, and then takes the place of the old one.
-6. The saved file is opened again, and the counts come from that.
+4. The earlier version is stored in the history. The new version is written there under a working name, read back and checked.
+5. The file in use is moved into the history and compared once more. If another program changed it in the last instant, it is put back and nothing is saved.
+6. The new version takes the free place. It never takes the place of a file that appeared there meanwhile.
+7. The saved file is opened again, and the counts come from that.
 
-If the program stops partway, a whole catalogue is still in place: the old one or the new one. The version before is also in the history. A file ending in `.part` in the history folder is an unfinished copy and is not needed. On Windows, the folder also holds a small empty file called `in-use.lock`, which stays there.
+What is saved is exactly what was shown, so `saved_at` is the moment the change was prepared.
+
+If the program stops partway, the version before is always in the history. Almost always, a whole catalogue is also in place: the old one or the new one. If it stops between steps 5 and 6, there is none in place. The next time Aqueduct is used, it says so and offers to bring the version back. A file ending in `.part` in the history folder is an unfinished copy and is not needed. On Windows, the folder also holds a small empty file called `in-use.lock`, which stays there.
 
 Going back to an earlier revision makes a new revision, so it can be undone too.
 
@@ -106,7 +109,10 @@ Entries marked `local_only` say where files are inside the library folder. Remov
 - Drives formatted as FAT or exFAT do not store a time zone. After a clock change or a trip, files on them can look changed when only the date shifted.
 - Saving needs a drive that can guard a file against two saves at once. Some network drives cannot. Then nothing is saved, and the helper says why.
 - Two computers that change the file at the same time through a sync service can leave two versions. The helper points this out and does not combine them.
-- Drives formatted as FAT or exFAT keep no journal. If the power fails at the moment of replacing the file, the catalogue may be missing. The version before it is still in the history and can be brought back.
+- After a save, the helper asks the drive to make it permanent. If the drive reports an error, the helper says so and does not call it saved. Windows and some drives cannot confirm this. Then `drive_confirmed_it_is_permanent` is false in the helper's answer, and it is safest to eject an external drive properly before unplugging it. No test with a real power cut has been done.
+- Drives formatted as FAT or exFAT cannot place a file and check that the name is free in one step. If another program creates a catalogue between the two, that file is replaced. The gap is far shorter than a second.
+- FAT and exFAT also keep no journal, so a power cut during a save can damage more than the file being saved.
+- Any difference in size or date counts as a change to a book file, even one of a few milliseconds. Two computers may read dates on the same drive with different precision, so files can look changed after a drive moves between them.
 - If a save is cut short after the new file is in place, its spare copy is missing. The helper says so, and until the next save it cannot tell whether the file was edited by hand.
 - An accented letter can be stored in two ways that look the same. If a drive moves between computers that use different ways, its accented file names can look missing and new at once. The helper points out the likely match and asks.
 

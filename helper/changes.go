@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -18,7 +19,7 @@ const (
 	booksPerPreview   = 25
 	changesPerPreview = 400 // Every one is shown to the reader, so none is cut short.
 	refreshPerPreview = 100
-	previewBytes      = 60_000
+	previewBytes      = 50_000
 )
 
 // proposal is what Claude may ask for. Anything else is refused.
@@ -32,6 +33,7 @@ type proposal struct {
 	IncludeFileChanges bool           `json:"include_file_changes"`
 	KeepOutsideEdits   bool           `json:"keep_outside_edits"`
 	RestoreRevision    string         `json:"restore_revision"`
+	ContinueFrom       int            `json:"continue_from"`
 }
 
 type bookProposal struct {
@@ -106,6 +108,10 @@ func (c *catalogue) copy() (*catalogue, error) {
 	}
 	twin.fillLists()
 	return twin, nil
+}
+
+func (p *proposal) changesSomething() bool {
+	return len(p.Books)+len(p.Links)+len(p.LooseFiles)+len(p.MovedFiles)+len(p.Rename) > 0 || p.IncludeFileChanges || p.KeepOutsideEdits
 }
 
 // editor applies one proposal to a copy of the catalogue.
@@ -418,7 +424,9 @@ func (e *editor) rename(n name) error {
 	for _, list := range [][]name{e.c.Shelves, e.c.Subjects} {
 		for i := range list {
 			if list[i].ID == n.ID {
-				e.notes = append(e.notes, fmt.Sprintf("Renaming %q changes it for every book that has it.", list[i].Name))
+				if note := "A new name for a shelf or subject changes it for every book that has it."; !slices.Contains(e.notes, note) {
+					e.notes = append(e.notes, note)
+				}
 				list[i].Name = tidy(n.Name)
 				return nil
 			}
@@ -495,20 +503,26 @@ func sameObservation(o observation, book bookFile) bool {
 	if book.Bytes == nil && book.Modified == "" {
 		return true // The computer cannot tell now, which is no sign of a change.
 	}
-	return sameSize(o.Bytes, book.Bytes) && sameMoment(o.Modified, book.Modified)
+	return sameSize(o.Bytes, book.Bytes) && momentsApart(o.Modified, book.Modified) == 0
 }
 
 func sameSize(a, b *int64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// sameMoment allows two seconds, because drives formatted as FAT or exFAT
-// round their dates.
-func sameMoment(a, b string) bool {
+// roundedDates is how far apart two dates of one file can be after it was copied
+// to a FAT or exFAT drive. It only helps to guess where a missing file went. For
+// a file that is still in its place, any difference counts as a change.
+const roundedDates = 2 * time.Second
+
+func momentsApart(a, b string) time.Duration {
 	x, errX := time.Parse(time.RFC3339, a)
 	y, errY := time.Parse(time.RFC3339, b)
-	if errX != nil || errY != nil {
-		return a == b
+	switch {
+	case a == b:
+		return 0
+	case errX != nil || errY != nil:
+		return math.MaxInt64
 	}
-	return x.Sub(y).Abs() <= 2*time.Second
+	return x.Sub(y).Abs()
 }
 
 // fileNews compares the catalogue with what is visible now. It returns what
@@ -550,7 +564,7 @@ func possibleMoves(c *catalogue, seen map[string]bookFile, book bookFile) []stri
 		}
 		last := f.Observations[len(f.Observations)-1]
 		if sameSize(last.Bytes, book.Bytes) &&
-			(sameMoment(last.Modified, book.Modified) || strings.EqualFold(path.Base(f.LocalOnly.Path), path.Base(book.Path))) {
+			(momentsApart(last.Modified, book.Modified) <= roundedDates || strings.EqualFold(path.Base(f.LocalOnly.Path), path.Base(book.Path))) {
 			matches = append(matches, f.ID)
 		}
 	}

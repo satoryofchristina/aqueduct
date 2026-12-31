@@ -351,7 +351,7 @@ func TestApprovalFitsOnePreviewOnly(t *testing.T) {
 
 func TestAnInterruptedSaveLeavesAWholeCatalogue(t *testing.T) {
 	stop := errors.New("the drive was unplugged")
-	for _, step := range []string{"write", "replace", "keep"} {
+	for _, step := range []string{"write", "replace", "gap", "keep"} {
 		t.Run(step, func(t *testing.T) {
 			root := smallLibrary(t)
 			s := inside(t)
@@ -546,7 +546,7 @@ func TestPlacesThatCannotBeReadAreNotCalledMissing(t *testing.T) {
 		c.Files = append(c.Files, file{ID: at, Format: "epub", Availability: isHere, LocalOnly: location{at}, Observations: []observation{seen}})
 	}
 	news := fileNews(c, &survey{unreadable: []string{"Locked"}, books: []bookFile{
-		{Path: "Rounded.epub", Format: "epub", Bytes: &size, Modified: "2024-01-01T10:00:02Z", Availability: isHere}}})
+		{Path: "Rounded.epub", Format: "epub", Bytes: &size, Modified: "2024-01-01T10:00:00.000Z", Availability: isHere}}})
 	if len(news) != 2 || !strings.Contains(news["Locked/A.epub"].Note, "could not be read") || !strings.Contains(news["Gone.epub"].Note, "Not found") {
 		t.Errorf("news = %+v", news)
 	}
@@ -678,14 +678,14 @@ func TestAPreviewShowsStrangeNamesPlainly(t *testing.T) {
 
 func TestATooLongPreviewIsRefused(t *testing.T) {
 	c := change{Record: "work_000000000000", What: "title", After: strings.Repeat("x", 500), Status: suggested, Reason: strings.Repeat("y", 300)}
-	if !fitsOnePreview(make([]change, changesPerPreview)) || fitsOnePreview(make([]change, changesPerPreview+1)) {
+	if !fitsOnePreview(make([]change, changesPerPreview), nil) || fitsOnePreview(make([]change, changesPerPreview+1), nil) {
 		t.Error("the number of changes is not limited as documented")
 	}
 	many := make([]change, 100)
 	for i := range many {
 		many[i] = c
 	}
-	if fitsOnePreview(many) {
+	if fitsOnePreview(many, nil) {
 		t.Error("a preview too long to show whole was allowed")
 	}
 }

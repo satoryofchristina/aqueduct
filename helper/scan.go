@@ -168,7 +168,7 @@ func surveyFolder(root string) (*survey, error) {
 			book.Availability = isInCloud
 		} else {
 			size := info.Size()
-			book.Bytes, book.Modified = &size, info.ModTime().UTC().Format(time.RFC3339)
+			book.Bytes, book.Modified = &size, info.ModTime().UTC().Format(time.RFC3339Nano)
 			if isCloudOnly(info) {
 				book.Availability = isInCloud
 			}

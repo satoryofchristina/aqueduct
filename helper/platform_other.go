@@ -29,6 +29,10 @@ func isCloudOnly(fs.FileInfo) bool { return false }
 
 func isLink(info fs.FileInfo) bool { return info.Mode()&fs.ModeSymlink != 0 }
 
+// flushesFolders says whether this system can make a new file name permanent on
+// request.
+const flushesFolders = true
+
 // lockHistory lets one helper save at a time. The system releases the lock by
 // itself if the program stops, so a crash never leaves a catalogue locked.
 func lockHistory(root *os.Root) (release func(), err error) {

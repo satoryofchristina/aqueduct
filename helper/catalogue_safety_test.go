@@ -31,6 +31,15 @@ func writeFile(t *testing.T, at string, data []byte) {
 	}
 }
 
+// all joins a list from an answer, to search it.
+func all(list any) string {
+	var out strings.Builder
+	for _, line := range list.([]any) {
+		out.WriteString(line.(string) + "\n")
+	}
+	return out.String()
+}
+
 func confirm(id, title string) m {
 	return m{"books": []m{{"work": id, "title": m{"value": title, "status": confirmed, "source": "reader"}}}}
 }
@@ -56,13 +65,8 @@ func TestAnOlderCopyDoesNotQuietlyWin(t *testing.T) {
 		change := m{"folder": root, "books": []m{{"work": id, "shelf": m{"value": "Scans", "status": chosen, "source": "reader"}}}}
 		s.refused(newer, "preview_catalogue", change)
 		change["keep_outside_edits"] = true
-		notes, _ := s.ask("preview_catalogue", change)["notes"].([]any)
-		found := false
-		for _, n := range notes {
-			found = found || strings.Contains(n.(string), "Checked Title")
-		}
-		if !found {
-			t.Errorf("the preview does not say what would be left out: %v", notes)
+		if lines := all(s.ask("preview_catalogue", change)["changes"]); !strings.Contains(lines, "Checked Title") {
+			t.Errorf("the preview does not say what would be left out: %v", lines)
 		}
 		s.commit(root, m{"restore_revision": newer})
 		if c := onDisk(t, root); c.Revision != 3 || c.Works[1].Title.Value != "Checked Title" {

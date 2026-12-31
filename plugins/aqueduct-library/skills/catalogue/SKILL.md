@@ -61,13 +61,13 @@ Subjects and links use `kept`, `rejected` and `revised` for what the person deci
 ## Steps
 
 1. Call `open_catalogue` on the library folder. If there is a catalogue, say how many books it holds and when it was saved. If its `state` is anything but `none` or `ready`, explain the `problem` and ask what they want before doing more.
-2. Call `list_books` to see what is not in it yet. If `complete` is false, say so first.
+2. Call `list_books` to see what is not in it yet. If `complete` is false, say so first. In every answer, an entry whose name ends in `from` means there is more. Say so, and use `show`, `work` and `from` to get the rest when it matters.
 3. Agree on a small batch. Ten books is a good first one. The most is 25.
 4. Draft the records as a table, with the reason for each suggestion. Ask for corrections.
 5. Call `preview_catalogue`. Name files by their `ref` from `list_books`, and books by their ID from `open_catalogue`. If a book is already there, use its ID. Do not add it again.
-6. Show the file it will go to, the revision, and every line in `changes` and `notes`, in plain words. Leave nothing out. If there is too much to show, preview fewer books.
+6. Show the file it will go to, the revision, and every line in `changes` and `notes`, in plain words. Leave nothing out. If there is a `next_from`, show these lines first, then use `continue_from` for the next part until the code comes. If there is too much to show, preview fewer books.
 7. Ask whether to save exactly that. After a yes, call `save_catalogue` with the code from that preview. Anything they change needs a new preview and a new yes.
-8. Say what was saved, using the counts that came back, and where the earlier version is.
+8. Say what was saved, using the counts that came back, every line in `notes`, and where the earlier version is. If `drive_confirmed_it_is_permanent` is false and the library is on an external drive, suggest ejecting it properly before unplugging it.
 9. Offer to continue with the next batch, or with `connect`.
 
 ## Corrections
