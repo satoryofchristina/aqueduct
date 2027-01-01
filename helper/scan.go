@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -50,9 +51,38 @@ type scanReport struct {
 	ChangedNothing bool                `json:"changed_nothing"`
 }
 
-// scan walks a folder reading names, sizes and dates. It does not open files,
-// so cloud-only files are never downloaded, and it does not follow links.
+// bookFile is what can be seen of one book without opening it. A nil size or an
+// empty date means the computer cannot tell, for example for a file that is
+// only in the cloud.
+type bookFile struct {
+	Path         string `json:"path"` // Inside the chosen folder, with "/" on both systems.
+	Format       string `json:"format"`
+	Bytes        *int64 `json:"bytes,omitempty"`
+	Modified     string `json:"modified,omitempty"`
+	Availability string `json:"availability"`
+}
+
+// survey is one look at a folder: the report, every book behind its counts, and
+// every place that could not be read.
+type survey struct {
+	report     *scanReport
+	books      []bookFile
+	unreadable []string
+}
+
+// scan reports what is in a folder.
 func scan(root string) (*scanReport, error) {
+	look, err := surveyFolder(root)
+	if err != nil {
+		return nil, err
+	}
+	return look.report, nil
+}
+
+// surveyFolder walks a folder reading names, sizes and dates. It does not open
+// files, so cloud-only files are never downloaded, and it does not follow links.
+func surveyFolder(root string) (*survey, error) {
+	look := &survey{}
 	cloudOnly := &finding{Meaning: "Stored in the cloud, not on this computer. They are counted but cannot be read until downloaded."}
 	unreadable := &finding{Meaning: "Could not be read, so anything inside is missing from these counts."}
 	empty := &finding{Meaning: "The file is empty, which usually means a failed download."}
@@ -67,12 +97,19 @@ func scan(root string) (*scanReport, error) {
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			unreadable.add(relative(root, path))
+			look.unreadable = append(look.unreadable, relative(root, path))
 			if entry != nil && entry.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
 		name := entry.Name()
+		if filepath.Dir(path) == root && (name == catalogueFile || name == historyFolder) {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil // Aqueduct's own catalogue is not one of the books.
+		}
 		if entry.IsDir() {
 			if path != root && systemFolders[strings.ToLower(name)] {
 				return fs.SkipDir
@@ -87,6 +124,7 @@ func scan(root string) (*scanReport, error) {
 					report.Books++
 					report.ByFormat["epub"]++
 					folderBooks.add(shown)
+					look.books = append(look.books, bookFile{Path: shown, Format: "epub", Availability: isHere})
 					return fs.SkipDir
 				}
 				notBooks.add(shown)
@@ -103,6 +141,7 @@ func scan(root string) (*scanReport, error) {
 		info, infoErr := entry.Info()
 		if infoErr != nil {
 			unreadable.add(shown)
+			look.unreadable = append(look.unreadable, shown)
 			return nil
 		}
 		if isLink(info) {
@@ -121,6 +160,20 @@ func scan(root string) (*scanReport, error) {
 		}
 		report.Books++
 		report.ByFormat[strings.TrimPrefix(extension, ".")]++
+		book := bookFile{Path: shown, Format: strings.TrimPrefix(extension, "."), Availability: isHere}
+		if stub {
+			// The placeholder's own size and date say nothing about the book. The
+			// book keeps its real name, so it stays the same book once downloaded.
+			book.Path = relative(root, filepath.Join(filepath.Dir(path), realName))
+			book.Availability = isInCloud
+		} else {
+			size := info.Size()
+			book.Bytes, book.Modified = &size, info.ModTime().UTC().Format(time.RFC3339Nano)
+			if isCloudOnly(info) {
+				book.Availability = isInCloud
+			}
+		}
+		look.books = append(look.books, book)
 		switch {
 		case stub:
 			cloudOnly.add(shown)
@@ -156,7 +209,8 @@ func scan(root string) (*scanReport, error) {
 		}
 	}
 	report.Complete = unreadable.Count == 0
-	return report, nil
+	look.report = report
+	return look, nil
 }
 
 // isBookFolder tells a real EPUB kept as a folder from an ordinary folder whose

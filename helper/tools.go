@@ -10,6 +10,10 @@ import (
 )
 
 func tools() []tool {
+	return append(lookingTools(), catalogueTools()...)
+}
+
+func lookingTools() []tool {
 	readOnly := map[string]any{"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
 	folder := map[string]any{
 		"type":                 "object",

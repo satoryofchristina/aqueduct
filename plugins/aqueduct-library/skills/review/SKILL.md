@@ -4,7 +4,7 @@ description: Checks an existing library for loose ends, such as unlinked books, 
 disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow SendMessage EnterWorktree ExitWorktree
 hooks:
   PreToolUse:
-    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view)))$)'
+    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write|open_catalogue|list_books|preview_catalogue|save_catalogue)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+))$)'
       hooks:
         - type: command
           onFailure: block
@@ -16,6 +16,12 @@ hooks:
           onFailure: block
           command: >-
             echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct is in use. Say yes only if this skill name starts with aqueduct-library. Other skills may be able to change your files."}}'
+    - matcher: '^mcp__plugin_aqueduct-library_aqueduct-helper__save_catalogue$'
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct wants to save your catalogue file. Say yes only if you have just seen the changes and the file they go to."}}'
   UserPromptExpansion:
     - matcher: '^(?!aqueduct-library:(start|librarian|shelf-plan|catalogue|connect|review)$)'
       hooks:
@@ -43,15 +49,16 @@ A library drifts. This is the regular check that keeps it useful. Look first, th
 
 ## Steps
 
-1. Ask what to review: the Notion library, a shelf plan or a catalogue they paste.
+1. Ask what to review: the saved catalogue, a shelf plan, or a library they keep in Notion. Read a saved catalogue with `open_catalogue`, and use `list_books` to find books that are not in it and files that changed or cannot be found.
 2. Take up to 40 entries. Say how many there are in total and how many you checked.
 3. Report in three lists: fine as it is, suggested fixes, needs the person's decision.
-4. Make only the fixes they approve, and only in a connected Notion library. Then read them back. For a shelf plan or a pasted catalogue, show the corrected version in the conversation and say that nothing on the computer has changed.
+4. For the saved catalogue, put the fixes they want through `preview_catalogue`, show every change, and save after a yes, as the `catalogue` skill describes. For a shelf plan or a Notion library, show the corrected version in the conversation and say that nothing has been changed there.
 5. Suggest when to look again.
 
 ## Rules
 
-- Never delete or merge. Propose it, and let the person do it or approve a change that keeps everything.
+- Never delete or merge. This version has no tool for it. List the two records and what they share, and leave both.
+- A file that cannot be found may be on a drive that is not connected. Never call it deleted. Its record stays.
 - An empty field can be the right answer. Do not fill it to make the numbers look better.
 - Listing a problem is not fixing it. Report the two separately.
 - If something could not be read, say so. Do not count it as fine.
@@ -70,6 +77,7 @@ Do not offer either one, or something that stands in for it.
 - Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
 - A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
 - Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
-- Keep drafts in the conversation. Do not create or save files on their computer.
-- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
+- Keep drafts in the conversation. The only file you may save on their computer is the catalogue, and only with `save_catalogue`, after they have seen the exact changes and said yes.
+- Notion is for reading only in this version. Do not offer to save there.
+- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, reading in Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
 - If they come back to a conversation that was closed, use this skill again before any other tool.

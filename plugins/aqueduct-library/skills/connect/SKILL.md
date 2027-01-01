@@ -1,10 +1,10 @@
 ---
 name: connect
-description: Builds a context graph from a library by linking books to authors, subjects, notes and each other, with a reason for every link, and saves it to Notion when approved. Use when someone wants to connect their books, set up or fill a Notion library, tag by subject, or see how ideas in their collection relate.
+description: Builds a context graph from a library by linking books to authors, subjects, notes and each other, with a reason for every link, and saves it in their catalogue file when approved. Use when someone wants to connect their books, tag by subject, or see how ideas in their collection relate.
 disallowed-tools: Bash PowerShell Monitor REPL Read Write Edit NotebookEdit Glob Grep LSP Agent Workflow SendMessage EnterWorktree ExitWorktree
 hooks:
   PreToolUse:
-    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view)))$)'
+    - matcher: '^(?!(Skill|ToolSearch|AskUserQuestion|ExitPlanMode|WebSearch|WebFetch|mcp__plugin_aqueduct-library_aqueduct-helper__(check_computer|check_drive|scan_folder|test_drive_write|open_catalogue|list_books|preview_catalogue|save_catalogue)|mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__notion-(search|fetch|(get|list|query)-[a-z-]+))$)'
       hooks:
         - type: command
           onFailure: block
@@ -16,6 +16,12 @@ hooks:
           onFailure: block
           command: >-
             echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct is in use. Say yes only if this skill name starts with aqueduct-library. Other skills may be able to change your files."}}'
+    - matcher: '^mcp__plugin_aqueduct-library_aqueduct-helper__save_catalogue$'
+      hooks:
+        - type: command
+          onFailure: block
+          command: >-
+            echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Aqueduct wants to save your catalogue file. Say yes only if you have just seen the changes and the file they go to."}}'
   UserPromptExpansion:
     - matcher: '^(?!aqueduct-library:(start|librarian|shelf-plan|catalogue|connect|review)$)'
       hooks:
@@ -52,15 +58,15 @@ Shelves say where a book lives. Connections say what it belongs with. Together t
 5. Continue in batches of up to 25.
 6. Test the graph with a real question of theirs, such as "What do I have on attention?" Answer it only from the connections. A poor answer shows what is missing.
 
-## Saving to Notion
+## Saving the connections
 
-- Check that Notion is connected. If it is not, tell them where to connect it in Claude and keep the draft in the conversation.
-- Ask which page or database to use. Look at how it is already set up and fit in with it.
-- Before writing, show how many entries will be added or changed. Wait for a yes. Try five first.
-- Search for an existing entry before adding one. Running this twice must not create doubles.
-- Never delete an entry, and never replace something the person wrote.
-- Book files stay where they are. Only the record goes to Notion.
-- Afterwards, read back a few entries and report what was really saved.
+Subjects, shelves and links between books are saved in the same file as the catalogue. Follow the steps in the `catalogue` skill: `preview_catalogue`, show every change with its reason, ask, then `save_catalogue`.
+
+- Send your own ideas as `suggested`, with the reason. Send `kept`, `rejected` or `revised` only for what the person decided about that connection.
+- A connection they rejected stays recorded as rejected, so it is not suggested again. Do not argue for it.
+- Links between books can say `related`, `same_subject`, `continues`, `responds_to`, `same_series` or `translation_of`.
+- The file has no place yet for notes, quotes or pages about an author. Keep those in the conversation and say so.
+- A copy of the library in Notion is not in this version. If they ask, say so, and that their file is ready for one later.
 
 ## Rules
 
@@ -82,6 +88,7 @@ Do not offer either one, or something that stands in for it.
 - Use only Aqueduct's own tools to look at or change anything on the person's computer. If the tool a step needs is missing or fails, say so and stop that step.
 - A yes approves the change that was shown. It does not approve another way of making it. If no Aqueduct tool can do it, say that this version cannot.
 - Do not suggest asking Claude to do it without Aqueduct. That would skip the checks that keep their files safe.
-- Keep drafts in the conversation. Do not create or save files on their computer.
-- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
+- Keep drafts in the conversation. The only file you may save on their computer is the catalogue, and only with `save_catalogue`, after they have seen the exact changes and said yes.
+- Notion is for reading only in this version. Do not offer to save there.
+- From the moment this skill is used until this conversation is closed, only Aqueduct's tools, reading in Notion, web search and questions to the person are switched on. If the person wants other work done, suggest a new conversation.
 - If they come back to a conversation that was closed, use this skill again before any other tool.

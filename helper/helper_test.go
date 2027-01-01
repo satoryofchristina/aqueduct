@@ -406,11 +406,11 @@ func TestConversation(t *testing.T) {
 	}
 }
 
-// Every tool except the write test must be marked read-only, because Claude
+// Every tool except the write test and the save must be marked read-only, because Claude
 // uses that mark when it asks the user for permission.
 func TestToolsAreMarkedHonestly(t *testing.T) {
 	for _, tool := range tools() {
-		if got, want := tool.Annotations["readOnlyHint"], tool.Name != "test_drive_write"; got != want {
+		if got, want := tool.Annotations["readOnlyHint"], tool.Name != "test_drive_write" && tool.Name != "save_catalogue"; got != want {
 			t.Errorf("%s readOnlyHint = %v, want %v", tool.Name, got, want)
 		}
 	}

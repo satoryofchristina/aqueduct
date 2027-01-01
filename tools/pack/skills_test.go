@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,12 +33,16 @@ var allowedTools = []string{
 // Connected tools are allowed by their exact names. Any product can use the
 // word "notion" or "aqueduct" in a tool's name, so the word proves nothing.
 const helperTools = "mcp__plugin_aqueduct-library_aqueduct-helper__" +
-	"(check_computer|check_drive|scan_folder|test_drive_write)"
+	"(check_computer|check_drive|scan_folder|test_drive_write|open_catalogue|list_books|preview_catalogue|save_catalogue)"
 
 // Claude calls the Notion connection "Notion", "claude_ai_Notion" or a long ID,
-// depending on where it runs. Notion's tools for deleting are left out.
+// depending on where it runs. Only its tools for looking are allowed: the catalogue
+// file is the record that counts, and nothing copies it to Notion yet.
 const notionTools = "mcp__((claude_ai_)?[Nn]otion|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})__" +
-	"notion-(search|fetch|(get|list|query)-[a-z-]+|create-(pages|database|view)|update-(page|data-source|view))"
+	"notion-(search|fetch|(get|list|query)-[a-z-]+)"
+
+// Saving asks the person every time, even if they allowed the tool for good.
+const saveMatcher = "^mcp__plugin_aqueduct-library_aqueduct-helper__save_catalogue$"
 
 // The skills a person may open by typing a name while the lock is on. Another
 // skill could run with its own file tools, and typing its name skips the
@@ -54,6 +59,8 @@ var lockPattern = regexp.MustCompile("^" +
 	regexp.QuoteMeta("  PreToolUse:\n    - matcher: '^(?!("+strings.Join(allowedTools, "|")+")$)'\n") +
 	lockAnswer("deny") +
 	regexp.QuoteMeta("    - matcher: \"Skill\"\n") +
+	lockAnswer("ask") +
+	regexp.QuoteMeta("    - matcher: '"+saveMatcher+"'\n") +
 	lockAnswer("ask") +
 	regexp.QuoteMeta("  UserPromptExpansion:\n    - matcher: '^(?!"+ownSkills+"$)'\n"+lockCommand+
 		`            echo '{"decision": "block", "reason": "`) + `[A-Za-z ,.-]+"}'` + "\n$")
@@ -159,6 +166,8 @@ func TestAWeakenedSkillIsCaught(t *testing.T) {
 		{"the lock runs after the tool", "  PreToolUse:", "  PostToolUse:"},
 		{"the lock allows", `"permissionDecision": "deny"`, `"permissionDecision": "allow"`},
 		{"other skills run without asking", `"permissionDecision": "ask"`, `"permissionDecision": "allow"`},
+		{"saving does not ask", saveMatcher, "^nothing$"},
+		{"the lock lets Notion be written to", "(get|list|query)", "(get|list|query|create|update)"},
 		{"the lock opens if it fails", "          onFailure: block\n", ""},
 		{"the lock lets a file tool through", "(Skill|", "(Skill|Write|"},
 		{"a word in a tool's name opens the lock", helperTools, "mcp__.*aqueduct.*"},
@@ -180,6 +189,31 @@ func TestAWeakenedSkillIsCaught(t *testing.T) {
 	}
 }
 
+// A tool the lock does not name would be refused without a clear reason.
+func TestTheLockNamesEveryHelperTool(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "helper", "*tools.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, file := range files {
+		code, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, found := range regexp.MustCompile(`(?m)^\s+Name:\s+"([a-z_]+)"`).FindAllSubmatch(code, -1) {
+			names = append(names, string(found[1]))
+		}
+	}
+	_, list, _ := strings.Cut(strings.TrimSuffix(helperTools, ")"), "(")
+	locked := strings.Split(list, "|")
+	slices.Sort(names)
+	slices.Sort(locked)
+	if !slices.Equal(names, locked) {
+		t.Errorf("the lock names %v, but the helper has %v", locked, names)
+	}
+}
+
 func TestTheLockAllowsOnlyWhatAqueductNeeds(t *testing.T) {
 	allowed := regexp.MustCompile("^(" + strings.Join(allowedTools, "|") + ")$")
 	for _, tool := range append([]string{
@@ -188,6 +222,8 @@ func TestTheLockAllowsOnlyWhatAqueductNeeds(t *testing.T) {
 		"mcp__filesystem__notion-update-page", "mcp__aqueduct__write_file",
 		"mcp__plugin_aqueduct-library_aqueduct-helper__delete_file",
 		"mcp__notion_files__notion-search", "mcp__Notion__notion-delete-pages",
+		"mcp__claude_ai_Notion__notion-create-pages", "mcp__Notion__notion-update-page",
+		"mcp__0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f__notion-update-data-source",
 	}, blockedTools...) {
 		if allowed.MatchString(tool) {
 			t.Errorf("the lock lets %s through", tool)
@@ -198,8 +234,12 @@ func TestTheLockAllowsOnlyWhatAqueductNeeds(t *testing.T) {
 		"mcp__plugin_aqueduct-library_aqueduct-helper__check_drive",
 		"mcp__plugin_aqueduct-library_aqueduct-helper__scan_folder",
 		"mcp__plugin_aqueduct-library_aqueduct-helper__test_drive_write",
-		"mcp__Notion__notion-search", "mcp__claude_ai_Notion__notion-create-pages",
-		"mcp__0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f__notion-update-page",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__open_catalogue",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__list_books",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__preview_catalogue",
+		"mcp__plugin_aqueduct-library_aqueduct-helper__save_catalogue",
+		"mcp__Notion__notion-search", "mcp__claude_ai_Notion__notion-fetch",
+		"mcp__0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f__notion-get-comments",
 		"mcp__notion__notion-query-data-sources", "AskUserQuestion", "WebSearch",
 	} {
 		if !allowed.MatchString(tool) {
@@ -221,7 +261,7 @@ func TestTheLockAllowsOnlyWhatAqueductNeeds(t *testing.T) {
 
 // checkLock runs each part of the lock the way Claude would on this computer
 // and makes sure the answers are no to a tool, a question to the person before
-// Claude opens a skill, and no to a skill whose name the person types.
+// Claude opens a skill or saves, and no to a skill whose name the person types.
 func checkLock(t *testing.T, lock string) {
 	t.Helper()
 	var commands []string
@@ -230,7 +270,7 @@ func checkLock(t *testing.T, lock string) {
 			commands = append(commands, line)
 		}
 	}
-	want := []string{"deny", "ask", "block"}
+	want := []string{"deny", "ask", "ask", "block"}
 	if len(commands) != len(want) {
 		t.Fatalf("the lock has %d commands, not %d", len(commands), len(want))
 	}
