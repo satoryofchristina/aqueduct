@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -288,22 +287,30 @@ func TestRealExternalDriveFormats(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
+			facts, err := driveFacts(folder)
+			if want := map[string]string{"darwin/fat32": "msdos"}[runtime.GOOS+"/"+format]; err != nil || !strings.EqualFold(facts.Format, format) && facts.Format != want {
+				t.Fatalf("the drive is %+v, %v", facts, err)
+			}
 			writeFile(t, filepath.Join(folder, "a"), []byte("a"))
 			safe := renameNew(root, "a", "b")
 			library := filepath.Join(folder, "Books")
 			write(t, library, "scan0001.pdf", "x")
 			s := inside(t)
 			preview := s.ask("preview_catalogue", m{"folder": library, "loose_files": []string{"scan0001.pdf"}})
-			// Macs do not offer a safe rename on these drives. Windows does.
-			if offered := runtime.GOOS == "windows"; offered != (safe == nil) {
-				t.Errorf("a safe rename was expected: %v, and it gave %v. Correct docs/catalogue-format.md too", offered, safe)
-			}
-			if safe != nil {
-				answer, refused := s.try("save_catalogue", approval(library, preview))
-				if _, err := os.Stat(filepath.Join(library, catalogueFile)); !refused || !errors.Is(err, fs.ErrNotExist) {
-					t.Errorf("a save was not refused: %s", answer)
+			// Macs do not offer a safe rename on exFAT. If that changes, the limits
+			// in docs/catalogue-format.md have to change too.
+			if runtime.GOOS == "darwin" && format == "exfat" {
+				if !notOffered(safe) {
+					t.Errorf("a safe rename gave %v", safe)
+				}
+				s.refused("does not save a catalogue on it", "save_catalogue", approval(library, preview))
+				if _, err := os.Stat(filepath.Join(library, catalogueFile)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("there is a catalogue: %v", err)
 				}
 				return
+			}
+			if safe != nil {
+				t.Fatal(safe)
 			}
 			tests := filepath.Join(folder, "rename")
 			if err := os.Mkdir(tests, 0o755); err != nil {
@@ -333,8 +340,8 @@ func smallDrive(t *testing.T, format string) string {
 			t.Fatalf("%s %v: %v: %s", name, args, err, out)
 		}
 	}
-	at := t.TempDir()
 	if runtime.GOOS == "darwin" {
+		at := t.TempDir()
 		image, mounted := filepath.Join(at, "drive.dmg"), filepath.Join(at, "drive")
 		kind := map[string]string{"exfat": "ExFAT", "fat32": "MS-DOS FAT32"}[format]
 		run("hdiutil", "create", "-size", "64m", "-fs", kind, "-volname", "AQTEST", image)
@@ -342,12 +349,15 @@ func smallDrive(t *testing.T, format string) string {
 		t.Cleanup(func() { run("hdiutil", "detach", mounted, "-force") })
 		return mounted
 	}
+	// Windows lets go of the image late, so it is left to the computer, which is
+	// thrown away after the checks.
+	at, err := os.MkdirTemp("", "aqueduct-drive")
+	if err != nil {
+		t.Fatal(err)
+	}
 	image, script := filepath.Join(at, "drive.vhdx"), filepath.Join(at, "steps.txt")
-	writeFile(t, script, fmt.Appendf(nil, "create vdisk file=\"%s\" maximum=64 type=expandable\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=%s quick\r\nassign letter=R\r\n", image, format))
+	letter := map[string]string{"exfat": "R", "fat32": "S"}[format]
+	writeFile(t, script, fmt.Appendf(nil, "create vdisk file=\"%s\" maximum=64 type=expandable\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=%s quick\r\nassign letter=%s\r\n", image, format, letter))
 	run("diskpart", "/s", script)
-	t.Cleanup(func() {
-		writeFile(t, script, fmt.Appendf(nil, "select vdisk file=\"%s\"\r\ndetach vdisk\r\n", image))
-		run("diskpart", "/s", script)
-	})
-	return path.Clean(`R:/`)
+	return letter + `:\`
 }
