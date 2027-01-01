@@ -75,6 +75,7 @@ Subjects and links use `kept`, `rejected` and `revised` for what the person deci
 - Find the book with `open_catalogue`, and send only what changes, with the status `confirmed` or `chosen`. The earlier version stays in the history.
 - If they changed the file themselves, or another version is newer, the tool says so. Explain what each version holds and ask which one to go on from. Use `keep_outside_edits` for the file as it is now, or `restore_revision` for another version.
 - A detail they emptied on purpose is `unknown` with `reader` as its source. Leave it empty.
+- If the `state` is `cannot_be_read`, nothing can be saved and nothing can be brought back. Say what the `problem` is and offer two choices: look at an earlier version with `open_catalogue` and its name as `version`, which changes nothing, or stop and get help. Let them pick the version. Do not suggest moving, renaming, replacing or editing the file to get around this.
 - To go back, show the `earlier_versions` and use `restore_revision`. That makes a new revision, so going back can be undone too.
 - If a missing file may be one that was renamed or moved, show both paths and ask. Use `moved_files` only after they say it is the same file.
 - If a save fails, say what the tool said. Do not try to save another way.

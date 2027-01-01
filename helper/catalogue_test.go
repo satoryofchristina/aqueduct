@@ -433,7 +433,13 @@ func TestShortcutsAreNeverWrittenThrough(t *testing.T) {
 			proposal["folder"] = root
 			if when == "before the preview" {
 				plant()
-				s.refused("left alone", "open_catalogue", m{"folder": root})
+				if own == catalogueFile {
+					if opened := s.ask("open_catalogue", m{"folder": root}); opened["state"] != stateUnreadable {
+						t.Errorf("state = %v", opened["state"])
+					}
+				} else {
+					s.refused("left alone", "open_catalogue", m{"folder": root})
+				}
 				s.refused("left alone", "preview_catalogue", proposal)
 			} else {
 				preview := s.ask("preview_catalogue", proposal)
@@ -576,7 +582,11 @@ func TestCloudOnlyFilesKeepTheirName(t *testing.T) {
 	// A catalogue that is itself only in iCloud is never mistaken for none.
 	hidden := t.TempDir()
 	write(t, hidden, "."+catalogueFile+".icloud", "stub")
-	s.refused("only in the cloud", "open_catalogue", m{"folder": hidden})
+	if opened := s.ask("open_catalogue", m{"folder": hidden}); opened["state"] != stateUnreadable || !strings.Contains(opened["problem"].(string), "only in the cloud") {
+		t.Errorf("opened = %v", opened)
+	}
+	s.refused("only in the cloud", "list_books", m{"folder": hidden})
+	s.refused("only in the cloud", "preview_catalogue", inFolder(hidden, heron()))
 }
 
 func TestChangesMadeOutsideAqueduct(t *testing.T) {
@@ -609,7 +619,8 @@ func TestChangesMadeOutsideAqueduct(t *testing.T) {
 		}
 	}
 
-	// A broken or unfamiliar file is reported, kept and never repaired silently.
+	// A broken or unfamiliar file is left where it is. Neither a change nor going
+	// back may take its place, because nobody can say what it holds.
 	good, err := os.ReadFile(at)
 	if err != nil {
 		t.Fatal(err)
@@ -623,15 +634,35 @@ func TestChangesMadeOutsideAqueduct(t *testing.T) {
 		if err := os.WriteFile(at, broken, 0o644); err != nil {
 			t.Fatal(err)
 		}
+		kept := snapshot(t, root)
+		version := onDiskFrom(t, good).historyName()
 		s.refused(problem, "preview_catalogue", proposal)
-		if now, _ := os.ReadFile(at); !bytes.Equal(now, broken) {
-			t.Errorf("%s: the file was changed", problem)
+		s.refused(problem, "preview_catalogue", m{"folder": root, "restore_revision": version})
+		s.refused("get help", "preview_catalogue", m{"folder": root, "restore_revision": version})
+		s.refused("no preview", "save_catalogue", m{"folder": root, "revision": 3, "approval_code": digest(good)[:12]})
+		s.refused("nobody can say which books", "list_books", m{"folder": root})
+
+		// Looking at an earlier version is still possible, and changes nothing.
+		opened := s.ask("open_catalogue", m{"folder": root})
+		if opened["state"] != stateUnreadable || opened["showing_earlier_version"] != nil || len(opened["books"].([]any)) != 0 {
+			t.Errorf("%s: opened = %v", problem, opened)
+		}
+		for _, choice := range []string{problem, "open_catalogue with version", "get help"} {
+			if !strings.Contains(opened["problem"].(string), choice) {
+				t.Errorf("the reader was not told %q: %v", choice, opened["problem"])
+			}
+		}
+		looked := s.ask("open_catalogue", m{"folder": root, "version": version, "find": "My Heron Book"})
+		if looked["state"] != stateUnreadable || looked["showing_earlier_version"] != version || looked["matching"] != 1.0 {
+			t.Errorf("%s: looked = %v", problem, looked)
+		}
+		if changes := differences(kept, snapshot(t, root)); changes != "" {
+			t.Errorf("%s: something was changed:\n%s", problem, changes)
 		}
 	}
-	broken, _ := os.ReadFile(at)
-	s.commit(root, m{"restore_revision": onDiskFrom(t, good).historyName()})
-	if c := onDisk(t, root); c.Works[0].Title.Value != "My Heron Book" || !inHistory(t, root, broken) {
-		t.Error("going back should bring the good version and keep the broken one")
+	s.refused("no earlier version called", "open_catalogue", m{"folder": root, "version": "../" + catalogueFile})
+	if err := os.WriteFile(at, good, 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := os.Rename(at, filepath.Join(t.TempDir(), "elsewhere.json")); err != nil {
@@ -640,7 +671,7 @@ func TestChangesMadeOutsideAqueduct(t *testing.T) {
 	s.refused("earlier versions are still", "preview_catalogue", m{"folder": root, "loose_files": []string{"scan0001.pdf"}})
 	last := s.ask("open_catalogue", m{"folder": root})["earlier_versions"].([]any)[1].(m)
 	s.commit(root, m{"restore_revision": last["file"]})
-	if c := onDisk(t, root); c.Revision != 4 || c.Previous.Revision != int(last["revision"].(float64)) {
+	if c := onDisk(t, root); c.Revision != 3 || c.Previous.Revision != int(last["revision"].(float64)) {
 		t.Errorf("after the catalogue went missing: revision %d from %+v", c.Revision, c.Previous)
 	}
 }
@@ -799,6 +830,9 @@ func TestOnlyTheStorageCodeWrites(t *testing.T) {
 		code, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if name != "store.go" && bytes.Contains(code, []byte("renameNew(root,")) || bytes.Contains(code, []byte(".Rename(")) || bytes.Contains(code, []byte(".Link(")) {
+			t.Errorf("%s can rename without the check that the name is free", name)
 		}
 		if found := deletes.Find(code); found != nil {
 			t.Errorf("%s can delete or empty a file: %s", name, found)

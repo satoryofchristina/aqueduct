@@ -55,11 +55,12 @@ func catalogueTools() []tool {
 			Title:       "Open the catalogue",
 			Description: "Reads the reader's own catalogue file and shows up to 25 books at a time, with their IDs, reasons and what the reader decided. Also lists earlier versions. Changes nothing.",
 			InputSchema: object([]string{"folder"}, map[string]any{
-				"folder": folderText(),
-				"find":   text("Only show books whose title, author or ID contains this."),
-				"work":   text("Only show the book with this work ID, with more of its lines."),
-				"show":   oneOf("Show only one list. Leave out to see the start of each.", []string{"books", "files_without_a_book", "earlier_versions"}),
-				"from":   number("Where to continue in that list, or in the lines of that work, from the last answer."),
+				"folder":  folderText(),
+				"find":    text("Only show books whose title, author or ID contains this."),
+				"work":    text("Only show the book with this work ID, with more of its lines."),
+				"show":    oneOf("Show only one list. Leave out to see the start of each.", []string{"books", "files_without_a_book", "earlier_versions"}),
+				"from":    number("Where to continue in that list, or in the lines of that work, from the last answer."),
+				"version": text("Look at this earlier version instead, by its name in earlier_versions. It changes nothing."),
 			}),
 			Annotations: look,
 			run:         func(raw json.RawMessage) (any, error) { return bounded(openCatalogue(raw)) },
@@ -252,6 +253,7 @@ type openReport struct {
 	State           string         `json:"state"`
 	Problem         string         `json:"problem,omitempty"`
 	File            string         `json:"file"`
+	Showing         string         `json:"showing_earlier_version,omitempty"`
 	Revision        int            `json:"revision,omitempty"`
 	SavedAt         string         `json:"saved_at,omitempty"`
 	Inventory       *inventory     `json:"inventory_when_saved,omitempty"`
@@ -269,11 +271,12 @@ type openReport struct {
 
 func openCatalogue(raw json.RawMessage) (*openReport, error) {
 	var args struct {
-		Folder string `json:"folder"`
-		Find   string `json:"find"`
-		Work   string `json:"work"`
-		Show   string `json:"show"`
-		From   int    `json:"from"`
+		Folder  string `json:"folder"`
+		Find    string `json:"find"`
+		Work    string `json:"work"`
+		Show    string `json:"show"`
+		From    int    `json:"from"`
+		Version string `json:"version"`
 	}
 	if err := strict(raw, &args); err != nil {
 		return nil, err
@@ -299,6 +302,14 @@ func openCatalogue(raw json.RawMessage) (*openReport, error) {
 		report.EarlierVersions, report.EarlierNext = fit(now.history, at, pageSize, listBytes)
 	}
 	c := now.c
+	if args.Version != "" {
+		// The state above stays that of the catalogue in use.
+		if c, _, err = earlier(l, now, args.Version); err != nil {
+			return nil, err
+		}
+		c.fillLists()
+		report.Showing = args.Version
+	}
 	if c == nil {
 		return report, nil
 	}
@@ -472,6 +483,9 @@ func listBooks(raw json.RawMessage) (*listReport, error) {
 		return nil, err
 	}
 	defer l.close()
+	if now.state == stateUnreadable {
+		return nil, errors.New(now.problem + " Until then, nobody can say which books are in it")
+	}
 	look, err := surveyFolder(l.folder)
 	if err != nil {
 		return nil, err
@@ -562,6 +576,11 @@ func (d *desk) preview(raw json.RawMessage) (*previewReport, error) {
 		return nil, err
 	}
 	defer l.close()
+	if now.state == stateUnreadable {
+		// This also covers going back. A warning would not be enough, because
+		// nobody can say what the reader would be giving up.
+		return nil, errors.New(now.problem)
+	}
 	report := &previewReport{File: l.cataloguePath(), Changes: []string{}}
 	if now.problem != "" {
 		report.Notes = append(report.Notes, now.problem)
@@ -600,16 +619,9 @@ func (d *desk) preview(raw json.RawMessage) (*previewReport, error) {
 			return nil, err
 		}
 		next.Revision = last + 1
-		next.Previous = &previous{Revision: last, File: path.Join(historyFolder, at), SHA256: digest(now.data)}
-		if now.c != nil {
-			next.Previous.Revision, next.Previous.RevisionID = now.c.Revision, now.c.RevisionID
-		}
+		next.Previous = &previous{Revision: now.c.Revision, RevisionID: now.c.RevisionID, File: path.Join(historyFolder, at), SHA256: digest(now.data)}
 	case now.state == stateMissing:
-		data, err := l.readOwn(path.Join(historyFolder, p.RestoreRevision))
-		if err != nil {
-			return nil, err
-		}
-		from, err := parse(data)
+		from, data, err := earlier(l, now, p.RestoreRevision)
 		if err != nil {
 			return nil, err
 		}
@@ -661,22 +673,57 @@ func (d *desk) preview(raw json.RawMessage) (*previewReport, error) {
 	if _, err := parse(data); err != nil {
 		return nil, fmt.Errorf("the new catalogue did not pass its own check, so nothing was changed: %w", err)
 	}
-	d.waiting = &preview{lines: lines, answer: *report, folder: l.folder, self: l.self, revision: next.Revision, base: now.data, next: next, data: data}
-	return d.waiting.part(0), nil
+	w := &preview{lines: lines, answer: *report, folder: l.folder, self: l.self, revision: next.Revision, base: now.data, next: next, data: data}
+	if err := w.showable(); err != nil {
+		return nil, err
+	}
+	first, err := w.give(0)
+	if err != nil {
+		return nil, err
+	}
+	d.waiting = w
+	return first, nil
 }
 
-// part gives out the next lines of a preview. The code comes with the last one,
-// so nothing can be saved while a line has not been shown.
+// showable makes sure that every line can reach the reader whole. If one cannot,
+// there is no preview at all, because nobody could check that line.
+func (w *preview) showable() error {
+	longest := previewBytes
+	for _, line := range w.lines {
+		longest = max(longest, sizeOf(line))
+	}
+	const wording = 1_000 // The code and the sentences that part adds.
+	if size := sizeOf(w.answer) + wording + longest; size > answerBytes {
+		return fmt.Errorf("one part of this preview is too long to show whole (%d bytes), so nobody could check it. Nothing was saved", size)
+	}
+	return nil
+}
+
+// give hands out the next lines of a preview. They only count as shown, and the
+// code only exists, once the whole answer has passed its size check.
+func (w *preview) give(from int) (*previewReport, error) {
+	report := w.part(from)
+	if _, err := bounded(report, nil); err != nil {
+		return nil, err
+	}
+	w.shown = max(w.shown, from+len(report.Changes))
+	if report.Code != "" {
+		w.code = report.Code
+	}
+	return report, nil
+}
+
+// part works out the next lines of a preview and changes nothing. The code comes
+// with the last line, so nothing can be saved while a line has not been shown.
 func (w *preview) part(from int) *previewReport {
 	report := w.answer
 	report.Changes, report.NextFrom = fit(w.lines, from, changesPerPreview, previewBytes)
-	w.shown = max(w.shown, from+len(report.Changes))
-	if w.shown < len(w.lines) {
-		report.NothingSaved = fmt.Sprintf("Nothing is saved yet, and this is not all. Show the reader these lines, then use continue_from for the rest. %d of %d lines have been shown.", w.shown, len(w.lines))
+	shown := max(w.shown, from+len(report.Changes))
+	if shown < len(w.lines) {
+		report.NothingSaved = fmt.Sprintf("Nothing is saved yet, and this is not all. Show the reader these lines, then use continue_from for the rest. %d of %d lines have been shown.", shown, len(w.lines))
 		return &report
 	}
-	w.code = digest(w.data)[:12]
-	report.Code = w.code
+	report.Code = digest(w.data)[:12]
 	report.NothingSaved = "Show the reader the file, every change and every note. Save only after a yes."
 	return &report
 }
@@ -696,7 +743,7 @@ func (d *desk) goOn(raw json.RawMessage, p *proposal) (*previewReport, error) {
 	if p.ContinueFrom < 0 || p.ContinueFrom > w.shown || p.ContinueFrom >= len(w.lines) {
 		return nil, fmt.Errorf("continue from %d, so that no line is skipped", min(w.shown, len(w.lines)-1))
 	}
-	return w.part(p.ContinueFrom), nil
+	return w.give(p.ContinueFrom)
 }
 
 // recorded is what the catalogue remembers about its own changes. A very long
@@ -722,7 +769,7 @@ func lastRevision(now *current) int {
 
 func propose(l *library, now *current, look *survey, p *proposal, report *previewReport) (*catalogue, []change, []string, error) {
 	switch now.state {
-	case stateUnreadable, stateMissing:
+	case stateMissing:
 		return nil, nil, nil, errors.New(now.problem + " To go back to an earlier version, use restore_revision")
 	case stateEditedOutside:
 		if !p.KeepOutsideEdits {
@@ -830,27 +877,16 @@ func restore(l *library, now *current, p *proposal, report *previewReport) (*cat
 	if p.changesSomething() {
 		return nil, nil, errors.New("restore_revision has to be used alone")
 	}
-	if !slices.ContainsFunc(now.history, func(r revisionFile) bool { return r.File == p.RestoreRevision }) {
-		return nil, nil, fmt.Errorf("there is no earlier version called %q", p.RestoreRevision)
-	}
-	data, err := l.readOwn(path.Join(historyFolder, p.RestoreRevision))
+	next, _, err := earlier(l, now, p.RestoreRevision)
 	if err != nil {
 		return nil, nil, err
-	}
-	next, err := parse(data)
-	if err != nil {
-		return nil, nil, fmt.Errorf("that version cannot be used: %w", err)
 	}
 	if now.c != nil && now.c.LibraryID != next.LibraryID {
 		return nil, nil, errors.New("that version belongs to a different catalogue")
 	}
 	if now.c == nil {
 		// There is nothing to compare with, so everything it holds is shown.
-		why := "There is no catalogue to compare with"
-		if now.data != nil {
-			why = "The catalogue that is there now cannot be read, so nobody can say what would be lost from it. It will be kept in the history"
-		}
-		report.Notes = append(report.Notes, why+". The lines show everything in the version that would come back.")
+		report.Notes = append(report.Notes, "There is no catalogue to compare with. The lines show everything in the version that would come back.")
 	}
 	changes := compare(now.c, next)
 	if len(changes) == 0 && now.state == stateReady {
@@ -858,6 +894,22 @@ func restore(l *library, now *current, p *proposal, report *previewReport) (*cat
 	}
 	back := change{Record: next.LibraryID, What: "went back to an earlier version", After: p.RestoreRevision, Status: chosen, Source: "reader"}
 	return next, append([]change{back}, changes...), nil
+}
+
+// earlier reads one version from the history, by a name that was listed there.
+func earlier(l *library, now *current, name string) (*catalogue, []byte, error) {
+	if !slices.ContainsFunc(now.history, func(r revisionFile) bool { return r.File == name }) {
+		return nil, nil, fmt.Errorf("there is no earlier version called %q", name)
+	}
+	data, err := l.readOwn(path.Join(historyFolder, name))
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := parse(data)
+	if err != nil {
+		return nil, nil, fmt.Errorf("that version cannot be used: %w", err)
+	}
+	return c, data, nil
 }
 
 type saveReport struct {

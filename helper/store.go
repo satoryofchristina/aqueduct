@@ -24,8 +24,9 @@ import (
 //	aqueduct-catalogue.json       the catalogue
 //	aqueduct-catalogue-history/   every saved revision
 //
-// It never deletes anything, and it never takes a file name from a request. All
-// access goes through os.Root, which cannot leave the chosen folder.
+// It never deletes anything, it never takes a name that another file has, and it
+// never takes a file name from a request. All access goes through os.Root, which
+// cannot leave the chosen folder.
 
 const (
 	catalogueFile  = "aqueduct-catalogue.json"
@@ -52,8 +53,11 @@ var (
 // beforeStep lets tests stop a save partway, as a crash or a pulled cable would.
 var beforeStep = func(string) error { return nil }
 
-// secondName lets tests act as a drive that has no second names for a file.
-var secondName = (*os.Root).Link
+// These two let tests act as a drive that fails or lacks something.
+var (
+	giveName    = renameNew
+	flushFolder = func(f *os.File) (synced, closed error) { return f.Sync(), f.Close() }
+)
 
 type library struct {
 	folder string
@@ -156,13 +160,19 @@ func (l *library) load() (*current, error) {
 		}
 		return now, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("the catalogue could not be read: %w", err)
+	if err == nil {
+		now.data = data
+		now.c, err = parse(data)
 	}
-	now.data = data
-	if now.c, err = parse(data); err != nil {
-		now.state = stateUnreadable
-		now.problem = "The catalogue cannot be used as it is: " + err.Error() + ". Nothing was changed."
+	if err != nil {
+		// Nobody can say what such a file holds, so nothing may take its place.
+		now.c, now.state = nil, stateUnreadable
+		now.problem = "The catalogue cannot be used as it is: " + err.Error() + ". It was left exactly as it is, and nothing can be saved while it is like this. "
+		if len(now.history) > 0 {
+			now.problem += "The reader can choose: look at an earlier version, which changes nothing (open_catalogue with version), or stop here and get help."
+		} else {
+			now.problem += "There is no earlier version to look at. Stop here, so the reader can get help."
+		}
 		return now, nil
 	}
 	now.c.fillLists()
@@ -320,7 +330,8 @@ func (l *library) save(base []byte, next *catalogue, data []byte) (done outcome,
 			return done, fmt.Errorf("the earlier version could not be kept, so nothing was changed: %w", err)
 		}
 	}
-	// One copy becomes the catalogue and the other its spare copy.
+	// One copy becomes the catalogue and the other its spare copy. They stay two
+	// separate files, so an edit to one never reaches the other.
 	name := fmt.Sprintf("%06d-%s", next.Revision, next.RevisionID)
 	waiting, err := l.write("saving-"+name, data)
 	if err != nil {
@@ -350,13 +361,12 @@ func (l *library) save(base []byte, next *catalogue, data []byte) (done outcome,
 			err = beforeStep("gap")
 		}
 		if err != nil {
-			return done, l.putBack(aside, waiting, err)
+			return done, l.putBack(aside, err)
 		}
 	}
-	linked, err := l.place(waiting)
-	if err != nil {
+	if err := l.place(waiting); err != nil {
 		if aside != "" {
-			err = l.putBack(aside, waiting, err)
+			err = l.putBack(aside, err)
 		}
 		return done, err
 	}
@@ -369,18 +379,7 @@ func (l *library) save(base []byte, next *catalogue, data []byte) (done outcome,
 	if err := beforeStep("keep"); err != nil {
 		return done, err
 	}
-	if linked {
-		// The new catalogue still has its working name too. Giving that name to
-		// the spare copy leaves two separate files, so an edit to one never
-		// reaches the other.
-		if err = l.root.Rename(spare, waiting); err == nil {
-			spare = waiting
-		}
-	}
-	if err == nil {
-		err = l.root.Rename(spare, path.Join(historyFolder, next.historyName()))
-	}
-	if err != nil {
+	if err := l.rename(spare, path.Join(historyFolder, next.historyName())); err != nil {
 		done.notes = append(done.notes, "The catalogue is saved, but its spare copy is not: "+err.Error())
 	}
 	if aside != "" {
@@ -398,68 +397,85 @@ func (l *library) save(base []byte, next *catalogue, data []byte) (done outcome,
 	return done, nil
 }
 
+// betweenFolders opens the folders a file moves between, for renameNew.
+func betweenFolders(root *os.Root, from, to string, do func(fromFolder, toFolder *os.File, fromName, toName string) error) error {
+	fromFolder, err := root.Open(path.Dir(from))
+	if err != nil {
+		return err
+	}
+	defer fromFolder.Close()
+	toFolder, err := root.Open(path.Dir(to))
+	if err != nil {
+		return err
+	}
+	defer toFolder.Close()
+	return do(fromFolder, toFolder, path.Base(from), path.Base(to))
+}
+
+// rename is the only way any file here gets another name. It never takes a name
+// from another file. Checking first and renaming afterwards would leave a moment
+// in which another program's file could be lost, so there is no such fallback.
+func (l *library) rename(from, to string) error {
+	err := giveName(l.root, from, to)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("another file is already called %s, and it was left as it is: %w", to, err)
+	case notOffered(err):
+		return fmt.Errorf("this drive cannot name a file without the risk of replacing another one, so Aqueduct does not save a catalogue on it: %w", err)
+	}
+	return fmt.Errorf("%s could not be renamed: %w", from, err)
+}
+
 // moveAside gives the catalogue a free name in the history. If the helper stops
 // right after this, the reader still finds the file there as an earlier version.
 func (l *library) moveAside(base []byte) (string, error) {
-	name := "revision-000000-rev_000000000000.json"
-	if c, err := parse(base); err == nil {
-		name = c.historyName()
+	c, err := parse(base)
+	if err != nil {
+		return "", fmt.Errorf("the catalogue cannot be understood, so it was left where it is: %w", err)
 	}
-	aside := path.Join(historyFolder, strings.TrimSuffix(name, ".json")+"-edited-"+strings.TrimPrefix(newID("x"), "x_")[:8]+".json")
-	if _, err := l.root.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
-		return "", errors.New("the catalogue could not be moved into the history. Nothing was saved. Try again")
-	}
-	if err := l.root.Rename(catalogueFile, aside); err != nil {
+	aside := path.Join(historyFolder, strings.TrimSuffix(c.historyName(), ".json")+"-edited-"+shortRandom()+".json")
+	if err := l.rename(catalogueFile, aside); err != nil {
 		return "", fmt.Errorf("the catalogue could not be replaced and is unchanged. If it is open in another program, close it and try again: %w", err)
 	}
 	return aside, nil
 }
 
-// place gives a finished file the catalogue's name, but never takes that name
-// from a file that already has it. A second name for the same file does this in
-// one step. FAT and exFAT have no second names, so there it takes two steps.
-func (l *library) place(from string) (linked bool, err error) {
-	err = secondName(l.root, from, catalogueFile)
-	if err == nil {
-		return true, nil
+func shortRandom() string { return strings.TrimPrefix(newID("x"), "x_")[:8] }
+
+// place gives a finished file the catalogue's name, if that name is free.
+func (l *library) place(from string) error {
+	err := l.rename(from, catalogueFile)
+	if errors.Is(err, fs.ErrExist) {
+		return errors.New("another program saved a catalogue at the same moment, and it was left as it is. Nothing was saved. Make a new preview")
 	}
-	if !errors.Is(err, fs.ErrExist) {
-		if _, err = l.root.Lstat(catalogueFile); errors.Is(err, fs.ErrNotExist) {
-			return false, l.root.Rename(from, catalogueFile)
-		}
+	if err != nil {
+		return fmt.Errorf("nothing was saved: %w", err)
 	}
-	if err == nil || errors.Is(err, fs.ErrExist) {
-		err = errors.New("another program saved a catalogue at the same moment, and it was left as it is. Nothing was saved. Make a new preview")
-	}
-	return false, err
+	return nil
 }
 
 // putBack undoes moveAside after a save could not go on, and says why.
-func (l *library) putBack(aside, waiting string, why error) error {
-	linked, err := l.place(aside)
-	if err != nil {
+func (l *library) putBack(aside string, why error) error {
+	if err := l.place(aside); err != nil {
 		return fmt.Errorf("%w. The catalogue that was there is now kept as %s", why, aside)
-	}
-	if linked {
-		// Only the unfinished copy that is no longer needed gives up its name.
-		_ = l.root.Rename(aside, waiting)
 	}
 	return why
 }
 
 // tidyAway looks once more at the file that was replaced. A program that still
-// had it open may have written to it after the move. If not, it takes the place
-// of the identical copy, so that each version is stored once.
+// has it open may have written to it after the move, or may do so much later. So
+// it always stays a file of its own, next to the separate copy made before the
+// save. If it is unchanged, its name says that it is not one more version.
 func (l *library) tidyAway(aside string, base []byte) string {
 	last, err := l.readOwn(aside)
 	if err != nil || !bytes.Equal(last, base) {
 		return "Another program changed the earlier catalogue while this one was being saved. That change is not in the new catalogue. It is kept as " + aside + "."
 	}
-	if name, err := l.keepName(base); err == nil {
-		at := path.Join(historyFolder, name)
-		if kept, err := l.readOwn(at); err == nil && bytes.Equal(kept, base) {
-			_ = l.root.Rename(aside, at) // If this fails, there are two copies.
-		}
+	if c, err := parse(base); err == nil {
+		// If this fails, the file is listed as one more version. Nothing is lost.
+		_ = l.rename(aside, path.Join(historyFolder, "replaced-"+strings.TrimPrefix(strings.TrimSuffix(c.historyName(), ".json"), "revision-")+"-"+shortRandom()+".json"))
 	}
 	return ""
 }
@@ -506,11 +522,7 @@ func (l *library) keep(data []byte) error {
 	if err != nil {
 		return err
 	}
-	at := path.Join(historyFolder, name)
-	if _, err := l.root.Lstat(at); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("something else is already called %s", at)
-	}
-	if err := l.root.Rename(waiting, at); err != nil {
+	if err := l.rename(waiting, path.Join(historyFolder, name)); err != nil {
 		return err
 	}
 	_, err = l.flush(historyFolder)
@@ -520,7 +532,7 @@ func (l *library) keep(data []byte) error {
 func (l *library) keepName(data []byte) (string, error) {
 	c, err := parse(data)
 	if err != nil {
-		return "revision-000000-rev_000000000000-edited-" + digest(data)[:8] + ".json", nil
+		return "", fmt.Errorf("the catalogue cannot be understood, so it was left where it is: %w", err)
 	}
 	name := c.historyName()
 	kept, err := l.readOwn(path.Join(historyFolder, name))
@@ -536,7 +548,7 @@ func (l *library) keepName(data []byte) (string, error) {
 func (l *library) write(name string, data []byte) (string, error) {
 	at := path.Join(historyFolder, name+".part")
 	if _, err := l.root.Lstat(at); !errors.Is(err, fs.ErrNotExist) {
-		at = path.Join(historyFolder, name+"-"+strings.TrimPrefix(newID("part"), "part_")+".part")
+		at = path.Join(historyFolder, name+"-"+shortRandom()+".part")
 	}
 	f, err := l.root.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
@@ -566,21 +578,38 @@ func (l *library) write(name string, data []byte) (string, error) {
 // drives do not offer this, which is not an error, but then nothing is promised.
 // A drive that tries and fails is an error.
 func (l *library) flush(folder string) (confirmed bool, err error) {
-	err = beforeStep("flush " + folder)
-	if err == nil && !flushesFolders {
+	if err := beforeStep("flush " + folder); err != nil {
+		return flushed(err, nil)
+	}
+	if !flushesFolders {
 		return false, nil
 	}
-	if err == nil {
-		var f *os.File
-		if f, err = l.root.Open(folder); err != nil {
-			return false, err
-		}
-		err = errors.Join(f.Sync(), f.Close())
+	f, err := l.root.Open(folder)
+	if err != nil {
+		return false, err
 	}
-	if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTTY) {
-		return false, nil
+	return flushed(flushFolder(f))
+}
+
+// flushed judges the two results one at a time. Only the request itself can be
+// something the drive does not offer. An error on closing is always a failure,
+// and a harmless answer beside it must not hide it.
+func flushed(synced, closed error) (confirmed bool, err error) {
+	if notOffered(synced) {
+		synced = nil
+	} else {
+		confirmed = synced == nil
 	}
-	return err == nil, err
+	if err := errors.Join(synced, closed); err != nil {
+		return false, err
+	}
+	return confirmed, nil
+}
+
+// notOffered is true when a drive or system says that it lacks something, and
+// false for every other failure. It is meant for the result of one single step.
+func notOffered(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTTY)
 }
 
 func digest(data []byte) string {

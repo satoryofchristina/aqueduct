@@ -25,17 +25,6 @@ func during(t *testing.T, step string, do func() error) {
 	t.Cleanup(func() { beforeStep = func(string) error { return nil } })
 }
 
-// bothKindsOfDrive runs a test as on an ordinary drive and as on FAT or exFAT.
-func bothKindsOfDrive(t *testing.T, test func(t *testing.T)) {
-	t.Run("ordinary drive", test)
-	t.Run("FAT or exFAT", func(t *testing.T) {
-		usual := secondName
-		secondName = func(*os.Root, string, string) error { return syscall.EPERM }
-		defer func() { secondName = usual }()
-		test(t)
-	})
-}
-
 // holding counts the files in the history that hold some text.
 func holding(t *testing.T, root, text string) (names []string) {
 	t.Helper()
@@ -53,53 +42,49 @@ func holding(t *testing.T, root, text string) (names []string) {
 
 // Another program saves in the last instant, after every check has passed.
 func TestAnEditInTheLastInstantIsNeverLost(t *testing.T) {
-	bothKindsOfDrive(t, func(t *testing.T) {
-		for _, how := range []string{"writes into the file", "replaces the file"} {
-			root := smallLibrary(t)
-			s := inside(t)
-			s.commit(root, heron())
-			at := filepath.Join(root, catalogueFile)
-			preview := s.ask("preview_catalogue", inFolder(root, confirm(onDisk(t, root).Works[1].ID, "Mine")))
-			late := bytes.Replace(readFile(t, at), []byte(`"The Made-Up Heron"`), []byte(`"Edited Just Now"`), 1)
-			during(t, "replace", func() error {
-				if how == "writes into the file" {
-					return os.WriteFile(at, late, 0o644)
-				}
-				if err := os.WriteFile(at+".new", late, 0o644); err != nil {
-					return err
-				}
-				return os.Rename(at+".new", at)
-			})
-			s.refused("changed since the preview", "save_catalogue", approval(root, preview))
-			if !bytes.Equal(readFile(t, at), late) {
-				t.Errorf("%s: the edit is not in place", how)
-			}
-			if state := s.ask("open_catalogue", m{"folder": root})["state"]; state != stateEditedOutside {
-				t.Errorf("%s: state = %v", how, state)
-			}
-		}
-	})
-}
-
-// Another program saves while the catalogue has no file under its name.
-func TestAFileThatAppearsDuringASaveIsLeftAlone(t *testing.T) {
-	bothKindsOfDrive(t, func(t *testing.T) {
+	for _, how := range []string{"writes into the file", "replaces the file"} {
 		root := smallLibrary(t)
 		s := inside(t)
 		s.commit(root, heron())
 		at := filepath.Join(root, catalogueFile)
-		before := readFile(t, at)
 		preview := s.ask("preview_catalogue", inFolder(root, confirm(onDisk(t, root).Works[1].ID, "Mine")))
-		other := bytes.Replace(before, []byte(`"The Made-Up Heron"`), []byte(`"Edited Just Now"`), 1)
-		during(t, "gap", func() error { return os.WriteFile(at, other, 0o644) })
-		s.refused("at the same moment", "save_catalogue", approval(root, preview))
-		if !bytes.Equal(readFile(t, at), other) {
-			t.Error("the other program's file was replaced")
+		late := bytes.Replace(readFile(t, at), []byte(`"The Made-Up Heron"`), []byte(`"Edited Just Now"`), 1)
+		during(t, "replace", func() error {
+			if how == "writes into the file" {
+				return os.WriteFile(at, late, 0o644)
+			}
+			if err := os.WriteFile(at+".new", late, 0o644); err != nil {
+				return err
+			}
+			return os.Rename(at+".new", at)
+		})
+		s.refused("changed since the preview", "save_catalogue", approval(root, preview))
+		if !bytes.Equal(readFile(t, at), late) {
+			t.Errorf("%s: the edit is not in place", how)
 		}
-		if len(holding(t, root, "The Made-Up Heron")) == 0 {
-			t.Error("the earlier version is gone")
+		if state := s.ask("open_catalogue", m{"folder": root})["state"]; state != stateEditedOutside {
+			t.Errorf("%s: state = %v", how, state)
 		}
-	})
+	}
+}
+
+// Another program saves while the catalogue has no file under its name.
+func TestAFileThatAppearsDuringASaveIsLeftAlone(t *testing.T) {
+	root := smallLibrary(t)
+	s := inside(t)
+	s.commit(root, heron())
+	at := filepath.Join(root, catalogueFile)
+	before := readFile(t, at)
+	preview := s.ask("preview_catalogue", inFolder(root, confirm(onDisk(t, root).Works[1].ID, "Mine")))
+	other := bytes.Replace(before, []byte(`"The Made-Up Heron"`), []byte(`"Edited Just Now"`), 1)
+	during(t, "gap", func() error { return os.WriteFile(at, other, 0o644) })
+	s.refused("at the same moment", "save_catalogue", approval(root, preview))
+	if !bytes.Equal(readFile(t, at), other) {
+		t.Error("the other program's file was replaced")
+	}
+	if len(holding(t, root, "The Made-Up Heron")) == 0 {
+		t.Error("the earlier version is gone")
+	}
 }
 
 // A program that still has the old file open writes to it after it was moved.
@@ -151,79 +136,80 @@ func freeze(from, to string) error {
 
 // The folder is copied at each step, as if the power had failed there.
 func TestNothingIsLostWhereverASaveStops(t *testing.T) {
-	bothKindsOfDrive(t, func(t *testing.T) {
-		for _, step := range []string{"write", "replace", "gap", "keep"} {
-			root, frozen := smallLibrary(t), filepath.Join(t.TempDir(), "frozen")
-			s := inside(t)
-			s.commit(root, heron())
-			before, id := readFile(t, filepath.Join(root, catalogueFile)), onDisk(t, root).Works[1].ID
-			preview := s.ask("preview_catalogue", inFolder(root, confirm(id, "Mine")))
-			done := false
-			during(t, step, func() error {
-				if done {
-					return nil
-				}
-				done = true
-				return freeze(root, frozen)
-			})
-			s.ask("save_catalogue", approval(root, preview))
-			if !done {
-				t.Fatalf("%s was never reached", step)
+	for _, step := range []string{"write", "replace", "gap", "keep"} {
+		root, frozen := smallLibrary(t), filepath.Join(t.TempDir(), "frozen")
+		s := inside(t)
+		s.commit(root, heron())
+		before, id := readFile(t, filepath.Join(root, catalogueFile)), onDisk(t, root).Works[1].ID
+		preview := s.ask("preview_catalogue", inFolder(root, confirm(id, "Mine")))
+		done := false
+		during(t, step, func() error {
+			if done {
+				return nil
 			}
-
-			fresh := inside(t)
-			name := onDiskFrom(t, before).historyName()
-			if !bytes.Equal(readFile(t, filepath.Join(frozen, historyFolder, name)), before) {
-				t.Errorf("%s: the version before is not whole", step)
-			}
-			opened := fresh.ask("open_catalogue", m{"folder": frozen})
-			want := stateReady
-			if step == "gap" {
-				want = stateMissing
-			}
-			if opened["state"] != want {
-				t.Errorf("%s: state = %v", step, opened["state"])
-			}
-			if step == "gap" || step == "keep" {
-				fresh.commit(frozen, m{"restore_revision": name})
-			}
-			want = onDiskFrom(t, before).Works[1].Title.Value
-			if got := onDisk(t, frozen).Works[1].Title.Value; got != want {
-				t.Errorf("%s: after going back, the title is %q", step, got)
-			}
+			done = true
+			return freeze(root, frozen)
+		})
+		s.ask("save_catalogue", approval(root, preview))
+		if !done {
+			t.Fatalf("%s was never reached", step)
 		}
-	})
+
+		fresh := inside(t)
+		name := onDiskFrom(t, before).historyName()
+		if !bytes.Equal(readFile(t, filepath.Join(frozen, historyFolder, name)), before) {
+			t.Errorf("%s: the version before is not whole", step)
+		}
+		opened := fresh.ask("open_catalogue", m{"folder": frozen})
+		want := stateReady
+		if step == "gap" {
+			want = stateMissing
+		}
+		if opened["state"] != want {
+			t.Errorf("%s: state = %v", step, opened["state"])
+		}
+		if step == "gap" || step == "keep" {
+			fresh.commit(frozen, m{"restore_revision": name})
+		}
+		want = onDiskFrom(t, before).Works[1].Title.Value
+		if got := onDisk(t, frozen).Works[1].Title.Value; got != want {
+			t.Errorf("%s: after going back, the title is %q", step, got)
+		}
+	}
 }
 
 func TestASaveLeavesOneSeparateCopyOfEachVersion(t *testing.T) {
-	bothKindsOfDrive(t, func(t *testing.T) {
-		root := smallLibrary(t)
-		s := inside(t)
-		s.commit(root, heron())
-		id := onDisk(t, root).Works[1].ID
-		s.commit(root, confirm(id, "Two"))
-		s.commit(root, confirm(id, "Three"))
-		var names []string
-		entries, err := os.ReadDir(filepath.Join(root, historyFolder))
-		if err != nil {
-			t.Fatal(err)
+	root := smallLibrary(t)
+	s := inside(t)
+	s.commit(root, heron())
+	id := onDisk(t, root).Works[1].ID
+	s.commit(root, confirm(id, "Two"))
+	s.commit(root, confirm(id, "Three"))
+	var names []string
+	entries, err := os.ReadDir(filepath.Join(root, historyFolder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != "in-use.lock" {
+			names = append(names, e.Name())
 		}
-		for _, e := range entries {
-			if e.Name() != "in-use.lock" {
-				names = append(names, e.Name())
-			}
-		}
-		if len(names) != 3 || strings.Contains(strings.Join(names, " "), "edited") || strings.Contains(strings.Join(names, " "), ".part") {
-			t.Errorf("history = %v", names)
-		}
-		// Editing the catalogue must not change its spare copy.
-		c := onDisk(t, root)
-		at, spare := filepath.Join(root, catalogueFile), filepath.Join(root, historyFolder, c.historyName())
-		writeFile(t, at, bytes.Replace(readFile(t, at), []byte(`"Three"`), []byte(`"Four"`), 1))
-		if bytes.Contains(readFile(t, spare), []byte(`"Four"`)) {
-			t.Error("the catalogue and its spare copy are the same file")
-		}
-	})
+	}
+	// Each file that was replaced stays beside the separate copy of it.
+	joined := strings.Join(names, " ")
+	if len(names) != 5 || strings.Count(joined, "replaced-") != 2 || strings.Contains(joined, "edited") || strings.Contains(joined, ".part") {
+		t.Errorf("history = %v", names)
+	}
+	if listed := s.ask("open_catalogue", m{"folder": root})["earlier_versions_total"]; listed != 3.0 {
+		t.Errorf("%v versions are listed", listed)
+	}
+	// Editing the catalogue must not change its spare copy.
+	c := onDisk(t, root)
+	at, spare := filepath.Join(root, catalogueFile), filepath.Join(root, historyFolder, c.historyName())
+	writeFile(t, at, bytes.Replace(readFile(t, at), []byte(`"Three"`), []byte(`"Four"`), 1))
+	if bytes.Contains(readFile(t, spare), []byte(`"Four"`)) {
+		t.Error("the catalogue and its spare copy are the same file")
+	}
 }
 
 func TestADriveThatFailsIsNotCalledSaved(t *testing.T) {
@@ -393,14 +379,16 @@ func TestALongRestoreIsShownToTheEnd(t *testing.T) {
 	root, s := bigLibrary(t, 600)
 	first := s.ask("open_catalogue", m{"folder": root, "show": "earlier_versions"})["earlier_versions"].([]any)
 	oldest := first[len(first)-1].(m)["file"].(string)
-	for _, broken := range []bool{false, true} {
+	for _, missing := range []bool{false, true} {
 		at := filepath.Join(root, catalogueFile)
 		target := oldest
-		if broken {
+		if missing {
 			target = first[0].(m)["file"].(string) // A version that holds a lot.
-			writeFile(t, at, []byte("{ broken by hand"))
+			if err := os.Rename(at, filepath.Join(t.TempDir(), "away")); err != nil {
+				t.Fatal(err)
+			}
 		}
-		before := readFile(t, at)
+		before, _ := os.ReadFile(at)
 		part := s.short("preview_catalogue", m{"folder": root, "restore_revision": target})
 		if part["approval_code"] != nil || part["next_from"] == nil {
 			t.Fatalf("a yes was possible before everything was shown: %v lines", len(part["changes"].([]any)))
@@ -416,13 +404,10 @@ func TestALongRestoreIsShownToTheEnd(t *testing.T) {
 		if float64(lines) != part["change_count"] {
 			t.Errorf("%d of %v lines were shown", lines, part["change_count"])
 		}
-		if !bytes.Equal(readFile(t, at), before) {
+		if now, _ := os.ReadFile(at); !bytes.Equal(now, before) {
 			t.Error("a preview changed the catalogue")
 		}
 		s.ask("save_catalogue", approval(root, part))
-		if broken && len(holding(t, root, "broken by hand")) != 1 {
-			t.Error("the unreadable catalogue was not kept once")
-		}
 		if n := len(onDisk(t, root).Changes); n != 1 {
 			t.Errorf("the catalogue stores %d lines about one restore", n)
 		}
